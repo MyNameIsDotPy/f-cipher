@@ -149,6 +149,104 @@ impl EncryptSymmetricForm {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EncryptAsymmetricField {
+    InputPath,
+    OutputPath,
+    RecipientPublicKey,
+}
+
+pub struct EncryptAsymmetricForm {
+    pub input_path: String,
+    pub output_path: String,
+    pub recipient_public_key: String,
+    pub focus: EncryptAsymmetricField,
+    pub message: Option<String>,
+    pub job: Option<Job>,
+}
+
+impl Default for EncryptAsymmetricForm {
+    fn default() -> Self {
+        Self {
+            input_path: String::new(),
+            output_path: String::new(),
+            recipient_public_key: String::new(),
+            focus: EncryptAsymmetricField::InputPath,
+            message: None,
+            job: None,
+        }
+    }
+}
+
+impl EncryptAsymmetricForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            EncryptAsymmetricField::InputPath => &mut self.input_path,
+            EncryptAsymmetricField::OutputPath => &mut self.output_path,
+            EncryptAsymmetricField::RecipientPublicKey => &mut self.recipient_public_key,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        self.focus = match self.focus {
+            EncryptAsymmetricField::InputPath => EncryptAsymmetricField::OutputPath,
+            EncryptAsymmetricField::OutputPath => EncryptAsymmetricField::RecipientPublicKey,
+            EncryptAsymmetricField::RecipientPublicKey => EncryptAsymmetricField::InputPath,
+        };
+    }
+
+    pub fn prev_field(&mut self) {
+        self.focus = match self.focus {
+            EncryptAsymmetricField::InputPath => EncryptAsymmetricField::RecipientPublicKey,
+            EncryptAsymmetricField::OutputPath => EncryptAsymmetricField::InputPath,
+            EncryptAsymmetricField::RecipientPublicKey => EncryptAsymmetricField::OutputPath,
+        };
+    }
+
+    pub fn effective_output_path(&self) -> String {
+        if !self.output_path.is_empty() {
+            return self.output_path.clone();
+        }
+        format!("{}.fcph", self.input_path.trim())
+    }
+
+    pub fn submit(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        if self.input_path.trim().is_empty() {
+            self.message = Some("input path is required".into());
+            return;
+        }
+        let Some(recipient_public) = crate::crypto::asymmetric::public_key_from_hex(&self.recipient_public_key) else {
+            self.message = Some("recipient public key must be 64 hex chars".into());
+            return;
+        };
+
+        let input_path = PathBuf::from(self.input_path.trim());
+        let output_path = PathBuf::from(self.effective_output_path());
+
+        self.message = Some("encrypting...".into());
+        self.job = Some(Job::spawn(move || {
+            container::encrypt_file_to_recipient(&input_path, &output_path, &recipient_public)
+                .map(|()| format!("encrypted -> {}", output_path.display()))
+                .map_err(|e| e.to_string())
+        }));
+    }
+
+    pub fn poll_job(&mut self) {
+        if let Some(job) = &self.job {
+            if let Some(result) = job.poll() {
+                self.message = Some(match result {
+                    Ok(msg) => msg,
+                    Err(err) => format!("error: {err}"),
+                });
+                self.job = None;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecryptField {
     InputPath,
     OutputPath,
@@ -216,16 +314,12 @@ impl DecryptForm {
             .unwrap_or_else(|| format!("{trimmed}.dec"))
     }
 
-    pub fn submit(&mut self) {
+    pub fn submit(&mut self, keys_dir: PathBuf) {
         if self.job.is_some() {
             return;
         }
         if self.input_path.trim().is_empty() {
             self.message = Some("input path is required".into());
-            return;
-        }
-        if self.password.is_empty() {
-            self.message = Some("password is required".into());
             return;
         }
 
@@ -238,7 +332,7 @@ impl DecryptForm {
             let result = if input_path.is_dir() {
                 crate::folder::per_file_mode::decrypt_folder_per_file(&input_path, &output_path, &password)
             } else {
-                container::decrypt_auto(&input_path, &output_path, &password)
+                container::decrypt_auto(&input_path, &output_path, &password, &keys_dir)
             };
             result.map_err(|e| e.to_string())
         }));

@@ -6,6 +6,7 @@ mod error;
 mod event;
 mod folder;
 mod forms;
+mod identity;
 mod job;
 mod ui;
 
@@ -17,7 +18,7 @@ use event::{Event, EventHandler};
 
 fn main() -> anyhow::Result<()> {
     let paths = Paths::discover()?;
-    let mut app = App::new(paths);
+    let mut app = App::new(paths)?;
 
     let mut terminal = ratatui::init();
     let events = EventHandler::new(Duration::from_millis(250));

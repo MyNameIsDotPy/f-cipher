@@ -74,14 +74,18 @@ pub fn decrypt_folder_per_file(input_dir: &Path, output_dir: &Path, password: &s
         }
 
         let (header, mut stream) = container::reader::read_header(path)?;
+        let (salt, kdf_params) = match (header.salt, header.kdf_params) {
+            (Some(salt), Some(kdf_params)) => (salt, kdf_params),
+            _ => return Err(AppError::Container(format!("{} is not a password-protected container", path.display()))),
+        };
 
         let needs_new_key = match &cached_key {
-            Some((salt, params, _)) => *salt != header.salt || *params != header.kdf_params,
+            Some((cached_salt, cached_params, _)) => *cached_salt != salt || *cached_params != kdf_params,
             None => true,
         };
         if needs_new_key {
-            let key = kdf::derive_key(password.as_bytes(), &header.salt, &header.kdf_params)?;
-            cached_key = Some((header.salt, header.kdf_params, key));
+            let key = kdf::derive_key(password.as_bytes(), &salt, &kdf_params)?;
+            cached_key = Some((salt, kdf_params, key));
         }
         let key = &cached_key.as_ref().unwrap().2;
 

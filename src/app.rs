@@ -1,7 +1,9 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::config::Paths;
-use crate::forms::{DecryptForm, EncryptSymmetricForm};
+use crate::error::AppError;
+use crate::forms::{DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm};
+use crate::identity;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -48,24 +50,32 @@ pub struct App {
     pub screen: Screen,
     pub menu_index: usize,
     pub should_quit: bool,
+    pub own_public_key_hex: String,
     pub encrypt_form: EncryptSymmetricForm,
+    pub encrypt_asymmetric_form: EncryptAsymmetricForm,
     pub decrypt_form: DecryptForm,
 }
 
 impl App {
-    pub fn new(paths: Paths) -> Self {
-        Self {
+    pub fn new(paths: Paths) -> Result<Self, AppError> {
+        let own_identity = identity::load_or_create(&paths.keys_dir)?;
+        let own_public_key_hex = crate::crypto::asymmetric::public_key_to_hex(&own_identity.public);
+
+        Ok(Self {
             paths,
             screen: Screen::Home,
             menu_index: 0,
             should_quit: false,
+            own_public_key_hex,
             encrypt_form: EncryptSymmetricForm::default(),
+            encrypt_asymmetric_form: EncryptAsymmetricForm::default(),
             decrypt_form: DecryptForm::default(),
-        }
+        })
     }
 
     pub fn on_tick(&mut self) {
         self.encrypt_form.poll_job();
+        self.encrypt_asymmetric_form.poll_job();
         self.decrypt_form.poll_job();
     }
 
@@ -73,6 +83,7 @@ impl App {
         match self.screen {
             Screen::Home => self.on_key_home(key),
             Screen::EncryptSymmetric => self.on_key_encrypt_symmetric(key),
+            Screen::EncryptAsymmetric => self.on_key_encrypt_asymmetric(key),
             Screen::Decrypt => self.on_key_decrypt(key),
             _ => self.on_key_placeholder(key),
         }
@@ -94,13 +105,29 @@ impl App {
         }
     }
 
-    fn on_key_decrypt(&mut self, key: KeyEvent) {
-        let form = &mut self.decrypt_form;
+    fn on_key_encrypt_asymmetric(&mut self, key: KeyEvent) {
+        let form = &mut self.encrypt_asymmetric_form;
         match key.code {
             KeyCode::Esc => self.screen = Screen::Home,
             KeyCode::Tab | KeyCode::Down => form.next_field(),
             KeyCode::BackTab | KeyCode::Up => form.prev_field(),
             KeyCode::Enter => form.submit(),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_decrypt(&mut self, key: KeyEvent) {
+        let keys_dir = self.paths.keys_dir.clone();
+        let form = &mut self.decrypt_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(keys_dir),
             KeyCode::Backspace => {
                 form.focused_field_mut().pop();
             }

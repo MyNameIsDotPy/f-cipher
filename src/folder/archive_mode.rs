@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use tar::{Archive, Builder};
 
-use crate::container::format::{Header, Mode};
+use crate::container::format::Header;
 use crate::container::writer::write_container;
 use crate::crypto::kdf::{self, KdfParams, KEY_LEN};
 use crate::crypto::keys;
@@ -46,7 +46,7 @@ pub fn encrypt_folder_archive(input_dir: &Path, output_path: &Path, password: &s
     let key = kdf::derive_key(password.as_bytes(), &salt, &kdf_params)?;
 
     let folder_name = input_dir.file_name().map(|n| n.to_string_lossy().into_owned());
-    let header = Header::new(Mode::SymmetricFolderArchive, kdf_params, salt, nonce_prefix, folder_name);
+    let header = Header::new_folder_archive(kdf_params, salt, nonce_prefix, folder_name);
 
     let tar_input = File::open(&tmp_path)?;
     write_container(output_path, &header, &key, tar_input)?;
