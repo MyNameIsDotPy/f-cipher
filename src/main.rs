@@ -4,6 +4,7 @@ mod container;
 mod crypto;
 mod error;
 mod event;
+mod folder;
 mod forms;
 mod job;
 mod ui;

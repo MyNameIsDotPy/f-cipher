@@ -7,7 +7,7 @@ use crate::error::AppError;
 pub const SALT_LEN: usize = 16;
 pub const KEY_LEN: usize = 32;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KdfParams {
     pub memory_kib: u32,
     pub time_cost: u32,

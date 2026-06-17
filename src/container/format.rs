@@ -6,9 +6,10 @@ use crate::crypto::symmetric::NONCE_PREFIX_LEN;
 pub const MAGIC: [u8; 4] = *b"FCPH";
 pub const FORMAT_VERSION: u16 = 1;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mode {
     SymmetricFile,
+    SymmetricFolderArchive,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,7 +24,8 @@ pub struct Header {
 }
 
 impl Header {
-    pub fn new_symmetric_file(
+    pub fn new(
+        mode: Mode,
         kdf_params: KdfParams,
         salt: [u8; SALT_LEN],
         nonce_prefix: [u8; NONCE_PREFIX_LEN],
@@ -36,12 +38,21 @@ impl Header {
 
         Self {
             format_version: FORMAT_VERSION,
-            mode: Mode::SymmetricFile,
+            mode,
             kdf_params,
             salt,
             nonce_prefix,
             original_filename,
             created_at,
         }
+    }
+
+    pub fn new_symmetric_file(
+        kdf_params: KdfParams,
+        salt: [u8; SALT_LEN],
+        nonce_prefix: [u8; NONCE_PREFIX_LEN],
+        original_filename: Option<String>,
+    ) -> Self {
+        Self::new(Mode::SymmetricFile, kdf_params, salt, nonce_prefix, original_filename)
     }
 }

@@ -82,6 +82,7 @@ impl App {
         let form = &mut self.encrypt_form;
         match key.code {
             KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::F(2) => form.folder_mode = form.folder_mode.cycle(),
             KeyCode::Tab | KeyCode::Down => form.next_field(),
             KeyCode::BackTab | KeyCode::Up => form.prev_field(),
             KeyCode::Enter => form.submit(),

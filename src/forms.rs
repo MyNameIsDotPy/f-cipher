@@ -11,12 +11,38 @@ pub enum EncryptField {
     ConfirmPassword,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderMode {
+    SingleFile,
+    Archive,
+    PerFile,
+}
+
+impl FolderMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            FolderMode::SingleFile => "single file",
+            FolderMode::Archive => "folder: archive (tar then encrypt)",
+            FolderMode::PerFile => "folder: per-file (preserve tree)",
+        }
+    }
+
+    pub fn cycle(self) -> Self {
+        match self {
+            FolderMode::SingleFile => FolderMode::Archive,
+            FolderMode::Archive => FolderMode::PerFile,
+            FolderMode::PerFile => FolderMode::SingleFile,
+        }
+    }
+}
+
 pub struct EncryptSymmetricForm {
     pub input_path: String,
     pub output_path: String,
     pub password: String,
     pub confirm_password: String,
     pub focus: EncryptField,
+    pub folder_mode: FolderMode,
     pub message: Option<String>,
     pub job: Option<Job>,
 }
@@ -29,6 +55,7 @@ impl Default for EncryptSymmetricForm {
             password: String::new(),
             confirm_password: String::new(),
             focus: EncryptField::InputPath,
+            folder_mode: FolderMode::SingleFile,
             message: None,
             job: None,
         }
@@ -67,7 +94,11 @@ impl EncryptSymmetricForm {
         if !self.output_path.is_empty() {
             return self.output_path.clone();
         }
-        format!("{}.fcph", self.input_path.trim())
+        let trimmed = self.input_path.trim();
+        match self.folder_mode {
+            FolderMode::SingleFile | FolderMode::Archive => format!("{trimmed}.fcph"),
+            FolderMode::PerFile => format!("{trimmed}_encrypted"),
+        }
     }
 
     pub fn submit(&mut self) {
@@ -90,12 +121,17 @@ impl EncryptSymmetricForm {
         let input_path = PathBuf::from(self.input_path.trim());
         let output_path = PathBuf::from(self.effective_output_path());
         let password = self.password.clone();
+        let mode = self.folder_mode;
 
         self.message = Some("encrypting...".into());
         self.job = Some(Job::spawn(move || {
-            container::encrypt_file_with_password(&input_path, &output_path, &password)
-                .map(|()| format!("encrypted -> {}", output_path.display()))
-                .map_err(|e| e.to_string())
+            let result = match mode {
+                FolderMode::SingleFile => container::encrypt_file_with_password(&input_path, &output_path, &password)
+                    .map(|()| format!("encrypted -> {}", output_path.display())),
+                FolderMode::Archive => crate::folder::archive_mode::encrypt_folder_archive(&input_path, &output_path, &password),
+                FolderMode::PerFile => crate::folder::per_file_mode::encrypt_folder_per_file(&input_path, &output_path, &password),
+            };
+            result.map_err(|e| e.to_string())
         }));
     }
 
@@ -171,6 +207,9 @@ impl DecryptForm {
             return self.output_path.clone();
         }
         let trimmed = self.input_path.trim();
+        if std::path::Path::new(trimmed).is_dir() {
+            return format!("{trimmed}_decrypted");
+        }
         trimmed
             .strip_suffix(".fcph")
             .map(|s| s.to_string())
@@ -196,12 +235,12 @@ impl DecryptForm {
 
         self.message = Some("decrypting...".into());
         self.job = Some(Job::spawn(move || {
-            container::decrypt_file_with_password(&input_path, &output_path, &password)
-                .map(|header| match header.original_filename {
-                    Some(name) => format!("decrypted -> {} (original name: {name})", output_path.display()),
-                    None => format!("decrypted -> {}", output_path.display()),
-                })
-                .map_err(|e| e.to_string())
+            let result = if input_path.is_dir() {
+                crate::folder::per_file_mode::decrypt_folder_per_file(&input_path, &output_path, &password)
+            } else {
+                container::decrypt_auto(&input_path, &output_path, &password)
+            };
+            result.map_err(|e| e.to_string())
         }));
     }
 

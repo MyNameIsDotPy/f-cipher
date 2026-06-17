@@ -14,6 +14,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
+            Constraint::Length(1),
             Constraint::Length(3),
             Constraint::Length(3),
             Constraint::Length(3),
@@ -23,26 +24,25 @@ pub fn render(frame: &mut Frame, app: &App) {
         ])
         .split(area);
 
+    frame.render_widget(Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.folder_mode.label())), chunks[0]);
+
+    let input_label = match form.folder_mode {
+        crate::forms::FolderMode::SingleFile => "Input file path",
+        crate::forms::FolderMode::Archive | crate::forms::FolderMode::PerFile => "Input folder path",
+    };
+    render_field(frame, chunks[1], input_label, &form.input_path, form.focus == EncryptField::InputPath, false);
     render_field(
         frame,
-        chunks[0],
-        "Input file path",
-        &form.input_path,
-        form.focus == EncryptField::InputPath,
-        false,
-    );
-    render_field(
-        frame,
-        chunks[1],
+        chunks[2],
         &format!("Output path (blank = {})", form.effective_output_path()),
         &form.output_path,
         form.focus == EncryptField::OutputPath,
         false,
     );
-    render_field(frame, chunks[2], "Password", &form.password, form.focus == EncryptField::Password, true);
+    render_field(frame, chunks[3], "Password", &form.password, form.focus == EncryptField::Password, true);
     render_field(
         frame,
-        chunks[3],
+        chunks[4],
         "Confirm password",
         &form.confirm_password,
         form.focus == EncryptField::ConfirmPassword,
@@ -50,11 +50,11 @@ pub fn render(frame: &mut Frame, app: &App) {
     );
 
     if let Some(message) = &form.message {
-        frame.render_widget(Paragraph::new(message.as_str()), chunks[4]);
+        frame.render_widget(Paragraph::new(message.as_str()), chunks[5]);
     }
 
     frame.render_widget(
-        Paragraph::new("Tab/\u{2191}\u{2193}: switch field  Enter: encrypt  Esc: back"),
-        chunks[5],
+        Paragraph::new("Tab/\u{2191}\u{2193}: switch field  F2: mode  Enter: encrypt  Esc: back"),
+        chunks[6],
     );
 }

@@ -25,7 +25,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     render_field(
         frame,
         chunks[0],
-        "Input file path (.fcph)",
+        "Input path (.fcph file, or a folder for per-file mode)",
         &form.input_path,
         form.focus == DecryptField::InputPath,
         false,
