@@ -73,9 +73,9 @@ pub fn encrypt_stream(
 
         std::mem::swap(&mut current, &mut next);
         current_len = next_len;
-        counter = counter
-            .checked_add(1)
-            .ok_or_else(|| AppError::Crypto("file too large to encrypt (chunk counter overflow)".into()))?;
+        counter = counter.checked_add(1).ok_or_else(|| {
+            AppError::Crypto("file too large to encrypt (chunk counter overflow)".into())
+        })?;
     }
 
     Ok(())
@@ -114,7 +114,11 @@ pub fn decrypt_stream(
         let nonce_bytes = make_nonce(nonce_prefix, counter, is_last);
         let plaintext = cipher
             .decrypt(Nonce::from_slice(&nonce_bytes), ciphertext.as_slice())
-            .map_err(|_| AppError::Crypto("decryption failed: wrong password or corrupted/tampered file".into()))?;
+            .map_err(|_| {
+                AppError::Crypto(
+                    "decryption failed: wrong password or corrupted/tampered file".into(),
+                )
+            })?;
 
         writer.write_all(&plaintext)?;
 
@@ -123,9 +127,9 @@ pub fn decrypt_stream(
         }
 
         pending_header = peek;
-        counter = counter
-            .checked_add(1)
-            .ok_or_else(|| AppError::Crypto("file too large to decrypt (chunk counter overflow)".into()))?;
+        counter = counter.checked_add(1).ok_or_else(|| {
+            AppError::Crypto("file too large to decrypt (chunk counter overflow)".into())
+        })?;
     }
 
     Ok(())

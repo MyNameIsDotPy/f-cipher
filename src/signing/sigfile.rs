@@ -57,14 +57,16 @@ pub fn sign_file(file_path: &Path, identity: &SigningIdentity) -> Result<PathBuf
     };
 
     let sig_path = sig_path_for(file_path);
-    let data = serde_json::to_string_pretty(&sig_file).map_err(|e| AppError::Container(e.to_string()))?;
+    let data =
+        serde_json::to_string_pretty(&sig_file).map_err(|e| AppError::Container(e.to_string()))?;
     fs::write(&sig_path, data)?;
     Ok(sig_path)
 }
 
 pub fn verify_file(file_path: &Path, sig_path: &Path) -> Result<VerifyOutcome, AppError> {
     let data = fs::read_to_string(sig_path)?;
-    let sig_file: SignatureFile = serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
+    let sig_file: SignatureFile =
+        serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
 
     let actual_hash = sha256_file(file_path)?;
     let hash_matches = hex::encode(actual_hash) == sig_file.file_hash_hex;

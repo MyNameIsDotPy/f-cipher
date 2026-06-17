@@ -5,7 +5,7 @@ use tar::{Archive, Builder};
 
 use crate::container::format::Header;
 use crate::container::writer::write_container;
-use crate::crypto::kdf::{self, KdfParams, KEY_LEN};
+use crate::crypto::kdf::{self, KEY_LEN, KdfParams};
 use crate::crypto::keys;
 use crate::crypto::symmetric::decrypt_stream;
 use crate::error::AppError;
@@ -26,9 +26,16 @@ fn temp_tar_path() -> PathBuf {
     std::env::temp_dir().join(format!("fcipher-{}-{nanos}.tar.tmp", std::process::id()))
 }
 
-pub fn encrypt_folder_archive(input_dir: &Path, output_path: &Path, password: &str) -> Result<String, AppError> {
+pub fn encrypt_folder_archive(
+    input_dir: &Path,
+    output_path: &Path,
+    password: &str,
+) -> Result<String, AppError> {
     if !input_dir.is_dir() {
-        return Err(AppError::Container(format!("{} is not a directory", input_dir.display())));
+        return Err(AppError::Container(format!(
+            "{} is not a directory",
+            input_dir.display()
+        )));
     }
 
     let tmp_path = temp_tar_path();
@@ -45,13 +52,18 @@ pub fn encrypt_folder_archive(input_dir: &Path, output_path: &Path, password: &s
     let kdf_params = KdfParams::default();
     let key = kdf::derive_key(password.as_bytes(), &salt, &kdf_params)?;
 
-    let folder_name = input_dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    let folder_name = input_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned());
     let header = Header::new_folder_archive(kdf_params, salt, nonce_prefix, folder_name);
 
     let tar_input = File::open(&tmp_path)?;
     write_container(output_path, &header, &key, tar_input)?;
 
-    Ok(format!("encrypted folder (archive) -> {}", output_path.display()))
+    Ok(format!(
+        "encrypted folder (archive) -> {}",
+        output_path.display()
+    ))
 }
 
 /// Decrypts the tar payload of a `SymmetricFolderArchive` container into
@@ -75,5 +87,8 @@ pub fn finish_decrypt_archive(
     let mut archive = Archive::new(tar_file);
     archive.unpack(output_dir)?;
 
-    Ok(format!("decrypted folder (archive) -> {}", output_dir.display()))
+    Ok(format!(
+        "decrypted folder (archive) -> {}",
+        output_dir.display()
+    ))
 }

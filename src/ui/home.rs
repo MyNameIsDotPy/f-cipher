@@ -10,7 +10,11 @@ pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(0), Constraint::Length(1)])
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Min(0),
+            Constraint::Length(1),
+        ])
         .split(area);
 
     let title = Paragraph::new("f-cipher \u{2014} encrypt, sign, and secure your files")
@@ -22,7 +26,10 @@ pub fn render(frame: &mut Frame, app: &App) {
         .enumerate()
         .map(|(i, screen)| {
             let style = if i == app.menu_index {
-                Style::default().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .fg(Color::Black)
+                    .bg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
             };

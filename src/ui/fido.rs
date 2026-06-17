@@ -23,7 +23,10 @@ pub fn render(frame: &mut Frame, app: &App) {
         ])
         .split(area);
 
-    frame.render_widget(Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())), chunks[0]);
+    frame.render_widget(
+        Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())),
+        chunks[0],
+    );
 
     let device_status = if crate::fido::ctap::device_present() {
         "FIDO2 device: detected"
@@ -32,7 +35,14 @@ pub fn render(frame: &mut Frame, app: &App) {
     };
     frame.render_widget(Paragraph::new(device_status), chunks[1]);
 
-    render_field(frame, chunks[2], "FIDO2 PIN", &form.pin, form.focus == FidoField::Pin, true);
+    render_field(
+        frame,
+        chunks[2],
+        "FIDO2 PIN",
+        &form.pin,
+        form.focus == FidoField::Pin,
+        true,
+    );
     render_field(
         frame,
         chunks[3],

@@ -47,7 +47,8 @@ impl Certificate {
         let Some(issuer_key) = ed25519::verifying_key_from_hex(&self.issuer_public_key_hex) else {
             return false;
         };
-        let Ok(payload) = bincode::encode_to_vec(self.unsigned(), bincode::config::standard()) else {
+        let Ok(payload) = bincode::encode_to_vec(self.unsigned(), bincode::config::standard())
+        else {
             return false;
         };
         let Ok(sig_bytes) = hex::decode(&self.issuer_signature_hex) else {
@@ -86,7 +87,9 @@ pub fn issue_certificate(
     validity_days: Option<u64>,
 ) -> Result<Certificate, AppError> {
     if ed25519::verifying_key_from_hex(subject_public_key_hex).is_none() {
-        return Err(AppError::Container("subject public key must be 64 hex chars".into()));
+        return Err(AppError::Container(
+            "subject public key must be 64 hex chars".into(),
+        ));
     }
 
     let not_before = now_secs();
@@ -103,7 +106,8 @@ pub fn issue_certificate(
         issuer_signature_hex: String::new(),
     };
 
-    let payload = bincode::encode_to_vec(cert.unsigned(), bincode::config::standard()).map_err(|e| AppError::Container(e.to_string()))?;
+    let payload = bincode::encode_to_vec(cert.unsigned(), bincode::config::standard())
+        .map_err(|e| AppError::Container(e.to_string()))?;
     let signature = issuer.sign(&payload);
     cert.issuer_signature_hex = hex::encode(signature.to_bytes());
 
@@ -111,7 +115,8 @@ pub fn issue_certificate(
 }
 
 pub fn save_certificate(cert: &Certificate, path: &Path) -> Result<(), AppError> {
-    let data = serde_json::to_string_pretty(cert).map_err(|e| AppError::Container(e.to_string()))?;
+    let data =
+        serde_json::to_string_pretty(cert).map_err(|e| AppError::Container(e.to_string()))?;
     fs::write(path, data)?;
     Ok(())
 }
@@ -127,7 +132,9 @@ fn trust_file_path(trust_dir: &Path, public_key_hex: &str) -> std::path::PathBuf
 
 pub fn trust_key(trust_dir: &Path, public_key_hex: &str) -> Result<(), AppError> {
     if ed25519::verifying_key_from_hex(public_key_hex).is_none() {
-        return Err(AppError::Container("public key must be 64 hex chars".into()));
+        return Err(AppError::Container(
+            "public key must be 64 hex chars".into(),
+        ));
     }
     fs::write(trust_file_path(trust_dir, public_key_hex), b"trusted\n")?;
     Ok(())

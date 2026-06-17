@@ -31,10 +31,24 @@ pub fn render(frame: &mut Frame, app: &App) {
         chunks[0],
     );
 
-    render_field(frame, chunks[1], "Text", &form.text, form.focus == CipherField::Text, false);
+    render_field(
+        frame,
+        chunks[1],
+        "Text",
+        &form.text,
+        form.focus == CipherField::Text,
+        false,
+    );
 
     if form.kind.needs_param() {
-        render_field(frame, chunks[2], form.kind.param_label(), &form.param, form.focus == CipherField::Param, false);
+        render_field(
+            frame,
+            chunks[2],
+            form.kind.param_label(),
+            &form.param,
+            form.focus == CipherField::Param,
+            false,
+        );
     }
 
     if let Some(message) = &form.message {

@@ -6,16 +6,23 @@ use walkdir::WalkDir;
 use zeroize::Zeroizing;
 
 use crate::container;
-use crate::crypto::kdf::{self, KdfParams, KEY_LEN, SALT_LEN};
+use crate::crypto::kdf::{self, KEY_LEN, KdfParams, SALT_LEN};
 use crate::crypto::keys;
 use crate::crypto::symmetric::decrypt_stream;
 use crate::error::AppError;
 
 const ENCRYPTED_EXT: &str = "fcph";
 
-pub fn encrypt_folder_per_file(input_dir: &Path, output_dir: &Path, password: &str) -> Result<String, AppError> {
+pub fn encrypt_folder_per_file(
+    input_dir: &Path,
+    output_dir: &Path,
+    password: &str,
+) -> Result<String, AppError> {
     if !input_dir.is_dir() {
-        return Err(AppError::Container(format!("{} is not a directory", input_dir.display())));
+        return Err(AppError::Container(format!(
+            "{} is not a directory",
+            input_dir.display()
+        )));
     }
 
     // Derive the key once for the whole batch instead of once per file --
@@ -31,7 +38,9 @@ pub fn encrypt_folder_per_file(input_dir: &Path, output_dir: &Path, password: &s
             continue;
         }
         let path = entry.path();
-        let relative = path.strip_prefix(input_dir).map_err(|e| AppError::Container(e.to_string()))?;
+        let relative = path
+            .strip_prefix(input_dir)
+            .map_err(|e| AppError::Container(e.to_string()))?;
 
         let mut output_file = output_dir.join(relative);
         let mut file_name = output_file.file_name().unwrap_or_default().to_os_string();
@@ -47,12 +56,22 @@ pub fn encrypt_folder_per_file(input_dir: &Path, output_dir: &Path, password: &s
         count += 1;
     }
 
-    Ok(format!("encrypted {count} file(s) -> {}", output_dir.display()))
+    Ok(format!(
+        "encrypted {count} file(s) -> {}",
+        output_dir.display()
+    ))
 }
 
-pub fn decrypt_folder_per_file(input_dir: &Path, output_dir: &Path, password: &str) -> Result<String, AppError> {
+pub fn decrypt_folder_per_file(
+    input_dir: &Path,
+    output_dir: &Path,
+    password: &str,
+) -> Result<String, AppError> {
     if !input_dir.is_dir() {
-        return Err(AppError::Container(format!("{} is not a directory", input_dir.display())));
+        return Err(AppError::Container(format!(
+            "{} is not a directory",
+            input_dir.display()
+        )));
     }
 
     let mut cached_key: Option<([u8; SALT_LEN], KdfParams, Zeroizing<[u8; KEY_LEN]>)> = None;
@@ -67,7 +86,9 @@ pub fn decrypt_folder_per_file(input_dir: &Path, output_dir: &Path, password: &s
             continue;
         }
 
-        let relative = path.strip_prefix(input_dir).map_err(|e| AppError::Container(e.to_string()))?;
+        let relative = path
+            .strip_prefix(input_dir)
+            .map_err(|e| AppError::Container(e.to_string()))?;
         let output_file = output_dir.join(relative.with_extension(""));
         if let Some(parent) = output_file.parent() {
             std::fs::create_dir_all(parent)?;
@@ -76,11 +97,18 @@ pub fn decrypt_folder_per_file(input_dir: &Path, output_dir: &Path, password: &s
         let (header, mut stream) = container::reader::read_header(path)?;
         let (salt, kdf_params) = match (header.salt, header.kdf_params) {
             (Some(salt), Some(kdf_params)) => (salt, kdf_params),
-            _ => return Err(AppError::Container(format!("{} is not a password-protected container", path.display()))),
+            _ => {
+                return Err(AppError::Container(format!(
+                    "{} is not a password-protected container",
+                    path.display()
+                )));
+            }
         };
 
         let needs_new_key = match &cached_key {
-            Some((cached_salt, cached_params, _)) => *cached_salt != salt || *cached_params != kdf_params,
+            Some((cached_salt, cached_params, _)) => {
+                *cached_salt != salt || *cached_params != kdf_params
+            }
             None => true,
         };
         if needs_new_key {
@@ -94,5 +122,8 @@ pub fn decrypt_folder_per_file(input_dir: &Path, output_dir: &Path, password: &s
         count += 1;
     }
 
-    Ok(format!("decrypted {count} file(s) -> {}", output_dir.display()))
+    Ok(format!(
+        "decrypted {count} file(s) -> {}",
+        output_dir.display()
+    ))
 }

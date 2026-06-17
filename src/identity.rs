@@ -29,11 +29,14 @@ pub fn load_or_create(keys_dir: &Path) -> Result<Identity, AppError> {
 
     if path.exists() {
         let data = fs::read_to_string(&path)?;
-        let stored: StoredIdentity = serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
+        let stored: StoredIdentity =
+            serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
         let secret_bytes: [u8; 32] = hex::decode(&stored.secret_key_hex)
             .map_err(|e| AppError::Container(e.to_string()))?
             .try_into()
-            .map_err(|_| AppError::Container("corrupt identity file: bad secret key length".into()))?;
+            .map_err(|_| {
+                AppError::Container("corrupt identity file: bad secret key length".into())
+            })?;
         let secret = StaticSecret::from(secret_bytes);
         let public = PublicKey::from(&secret);
         return Ok(Identity { secret, public });
@@ -45,7 +48,8 @@ pub fn load_or_create(keys_dir: &Path) -> Result<Identity, AppError> {
         public_key_hex: asymmetric::public_key_to_hex(&public),
         secret_key_hex: hex::encode(secret.to_bytes()),
     };
-    let data = serde_json::to_string_pretty(&stored).map_err(|e| AppError::Container(e.to_string()))?;
+    let data =
+        serde_json::to_string_pretty(&stored).map_err(|e| AppError::Container(e.to_string()))?;
     fs::write(&path, data)?;
 
     #[cfg(unix)]

@@ -17,9 +17,15 @@ pub fn render(frame: &mut Frame, app: &App) {
     constraints.push(Constraint::Min(1));
     constraints.push(Constraint::Length(1));
 
-    let chunks = Layout::default().direction(Direction::Vertical).constraints(constraints).split(area);
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(constraints)
+        .split(area);
 
-    frame.render_widget(Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())), chunks[0]);
+    frame.render_widget(
+        Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())),
+        chunks[0],
+    );
 
     let device_status = if crate::piv::yubikey_piv::device_present() {
         "YubiKey (PIV): detected"
@@ -31,7 +37,14 @@ pub fn render(frame: &mut Frame, app: &App) {
     for (i, field) in fields.iter().enumerate() {
         let field_area: Rect = chunks[2 + i];
         let masked = *field == PivField::Pin;
-        render_field(frame, field_area, field.label(), form.field_value(*field), form.focus == *field, masked);
+        render_field(
+            frame,
+            field_area,
+            field.label(),
+            form.field_value(*field),
+            form.focus == *field,
+            masked,
+        );
     }
 
     let after_fields = 2 + fields.len();

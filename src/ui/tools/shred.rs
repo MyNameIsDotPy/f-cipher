@@ -27,7 +27,14 @@ pub fn render(frame: &mut Frame, app: &App) {
         chunks[0],
     );
 
-    render_field(frame, chunks[1], "File path", &form.path, form.focus == ShredField::Path, false);
+    render_field(
+        frame,
+        chunks[1],
+        "File path",
+        &form.path,
+        form.focus == ShredField::Path,
+        false,
+    );
     render_field(
         frame,
         chunks[2],

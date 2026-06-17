@@ -37,7 +37,9 @@ impl CharsetOptions {
 
 pub fn generate(length: usize, options: &CharsetOptions) -> Result<String, AppError> {
     if length == 0 {
-        return Err(AppError::Container("length must be greater than zero".into()));
+        return Err(AppError::Container(
+            "length must be greater than zero".into(),
+        ));
     }
 
     let mut charset = Vec::new();
@@ -54,9 +56,13 @@ pub fn generate(length: usize, options: &CharsetOptions) -> Result<String, AppEr
         charset.extend_from_slice(SYMBOLS);
     }
     if charset.is_empty() {
-        return Err(AppError::Container("at least one character class must be enabled".into()));
+        return Err(AppError::Container(
+            "at least one character class must be enabled".into(),
+        ));
     }
 
-    let password: String = (0..length).map(|_| charset[rand::random_range(0..charset.len())] as char).collect();
+    let password: String = (0..length)
+        .map(|_| charset[rand::random_range(0..charset.len())] as char)
+        .collect();
     Ok(password)
 }

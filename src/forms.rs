@@ -132,25 +132,27 @@ impl EncryptSymmetricForm {
         self.message = Some("encrypting...".into());
         self.job = Some(Job::spawn(move || {
             let result = match mode {
-                FolderMode::SingleFile => container::encrypt_file_with_password(&input_path, &output_path, &password)
-                    .map(|()| format!("encrypted -> {}", output_path.display())),
-                FolderMode::Archive => crate::folder::archive_mode::encrypt_folder_archive(&input_path, &output_path, &password),
-                FolderMode::PerFile => crate::folder::per_file_mode::encrypt_folder_per_file(&input_path, &output_path, &password),
+                FolderMode::SingleFile => {
+                    container::encrypt_file_with_password(&input_path, &output_path, &password)
+                        .map(|()| format!("encrypted -> {}", output_path.display()))
+                }
+                FolderMode::Archive => crate::folder::archive_mode::encrypt_folder_archive(
+                    &input_path,
+                    &output_path,
+                    &password,
+                ),
+                FolderMode::PerFile => crate::folder::per_file_mode::encrypt_folder_per_file(
+                    &input_path,
+                    &output_path,
+                    &password,
+                ),
             };
             result.map_err(|e| e.to_string())
         }));
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-            }
-        }
+        crate::job::poll_into(&mut self.job, &mut self.message);
     }
 }
 
@@ -223,7 +225,9 @@ impl EncryptAsymmetricForm {
             self.message = Some("input path is required".into());
             return;
         }
-        let Some(recipient_public) = crate::crypto::asymmetric::public_key_from_hex(&self.recipient_public_key) else {
+        let Some(recipient_public) =
+            crate::crypto::asymmetric::public_key_from_hex(&self.recipient_public_key)
+        else {
             self.message = Some("recipient public key must be 64 hex chars".into());
             return;
         };
@@ -240,15 +244,7 @@ impl EncryptAsymmetricForm {
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-            }
-        }
+        crate::job::poll_into(&mut self.job, &mut self.message);
     }
 }
 
@@ -336,7 +332,11 @@ impl DecryptForm {
         self.message = Some("decrypting...".into());
         self.job = Some(Job::spawn(move || {
             let result = if input_path.is_dir() {
-                crate::folder::per_file_mode::decrypt_folder_per_file(&input_path, &output_path, &password)
+                crate::folder::per_file_mode::decrypt_folder_per_file(
+                    &input_path,
+                    &output_path,
+                    &password,
+                )
             } else {
                 container::decrypt_auto(&input_path, &output_path, &password, &keys_dir)
             };
@@ -345,15 +345,7 @@ impl DecryptForm {
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-            }
-        }
+        crate::job::poll_into(&mut self.job, &mut self.message);
     }
 }
 
@@ -455,7 +447,8 @@ impl SignVerifyForm {
         );
         self.job = Some(Job::spawn(move || match mode {
             SignVerifyMode::Sign => {
-                let identity = signing::ed25519::load_or_create(&keys_dir).map_err(|e| e.to_string())?;
+                let identity =
+                    signing::ed25519::load_or_create(&keys_dir).map_err(|e| e.to_string())?;
                 signing::sigfile::sign_file(&file_path, &identity)
                     .map(|p| format!("signed -> {}", p.display()))
                     .map_err(|e| e.to_string())
@@ -475,15 +468,7 @@ impl SignVerifyForm {
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-            }
-        }
+        crate::job::poll_into(&mut self.job, &mut self.message);
     }
 }
 
@@ -517,7 +502,12 @@ impl CertMode {
     pub fn active_fields(self) -> &'static [CertField] {
         match self {
             CertMode::SelfSignRoot => &[CertField::ValidityDays, CertField::Path],
-            CertMode::IssueForOther => &[CertField::SubjectName, CertField::SubjectPublicKey, CertField::ValidityDays, CertField::Path],
+            CertMode::IssueForOther => &[
+                CertField::SubjectName,
+                CertField::SubjectPublicKey,
+                CertField::ValidityDays,
+                CertField::Path,
+            ],
             CertMode::TrustKey => &[CertField::SubjectPublicKey],
             CertMode::VerifyCert => &[CertField::Path],
         }
@@ -624,15 +614,31 @@ impl CertificatesForm {
         match self.mode {
             CertMode::SelfSignRoot => {
                 let validity_days = parse_validity_days(&self.validity_days);
-                let output_path = PathBuf::from(if self.path.trim().is_empty() { "root_cert.json" } else { self.path.trim() });
+                let output_path = PathBuf::from(if self.path.trim().is_empty() {
+                    "root_cert.json"
+                } else {
+                    self.path.trim()
+                });
 
                 self.message = Some("self-signing...".into());
                 self.job = Some(Job::spawn(move || {
-                    let identity = signing::ed25519::load_or_create(&keys_dir).map_err(|e| e.to_string())?;
+                    let identity =
+                        signing::ed25519::load_or_create(&keys_dir).map_err(|e| e.to_string())?;
                     let own_public_key_hex = identity.public_key_hex();
-                    let cert = signing::cert::issue_certificate(&identity, "self", &own_public_key_hex, validity_days).map_err(|e| e.to_string())?;
-                    signing::cert::save_certificate(&cert, &output_path).map_err(|e| e.to_string())?;
-                    Ok(format!("self-signed root cert -> {} (serial {})", output_path.display(), cert.serial_hex))
+                    let cert = signing::cert::issue_certificate(
+                        &identity,
+                        "self",
+                        &own_public_key_hex,
+                        validity_days,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    signing::cert::save_certificate(&cert, &output_path)
+                        .map_err(|e| e.to_string())?;
+                    Ok(format!(
+                        "self-signed root cert -> {} (serial {})",
+                        output_path.display(),
+                        cert.serial_hex
+                    ))
                 }));
             }
             CertMode::IssueForOther => {
@@ -648,14 +654,30 @@ impl CertificatesForm {
                 };
                 let subject_public_key = self.subject_public_key.trim().to_string();
                 let default_output = format!("{subject_name}_cert.json");
-                let output_path = PathBuf::from(if self.path.trim().is_empty() { default_output } else { self.path.trim().to_string() });
+                let output_path = PathBuf::from(if self.path.trim().is_empty() {
+                    default_output
+                } else {
+                    self.path.trim().to_string()
+                });
 
                 self.message = Some("issuing...".into());
                 self.job = Some(Job::spawn(move || {
-                    let identity = signing::ed25519::load_or_create(&keys_dir).map_err(|e| e.to_string())?;
-                    let cert = signing::cert::issue_certificate(&identity, &subject_name, &subject_public_key, validity_days).map_err(|e| e.to_string())?;
-                    signing::cert::save_certificate(&cert, &output_path).map_err(|e| e.to_string())?;
-                    Ok(format!("issued cert -> {} (serial {})", output_path.display(), cert.serial_hex))
+                    let identity =
+                        signing::ed25519::load_or_create(&keys_dir).map_err(|e| e.to_string())?;
+                    let cert = signing::cert::issue_certificate(
+                        &identity,
+                        &subject_name,
+                        &subject_public_key,
+                        validity_days,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    signing::cert::save_certificate(&cert, &output_path)
+                        .map_err(|e| e.to_string())?;
+                    Ok(format!(
+                        "issued cert -> {} (serial {})",
+                        output_path.display(),
+                        cert.serial_hex
+                    ))
                 }));
             }
             CertMode::TrustKey => {
@@ -681,11 +703,16 @@ impl CertificatesForm {
 
                 self.message = Some("verifying...".into());
                 self.job = Some(Job::spawn(move || {
-                    let cert = signing::cert::load_certificate(&cert_path).map_err(|e| e.to_string())?;
+                    let cert =
+                        signing::cert::load_certificate(&cert_path).map_err(|e| e.to_string())?;
                     let outcome = signing::cert::verify_chain(&cert, &trust_dir);
                     let summary = format!(
                         "subject={} issuer_pubkey={} sig_valid={} within_validity={} issuer_trusted={}",
-                        cert.subject_name, cert.issuer_public_key_hex, outcome.signature_valid, outcome.within_validity, outcome.issuer_trusted
+                        cert.subject_name,
+                        cert.issuer_public_key_hex,
+                        outcome.signature_valid,
+                        outcome.within_validity,
+                        outcome.issuer_trusted
                     );
                     if outcome.is_fully_valid() {
                         Ok(format!("FULLY TRUSTED -- {summary}"))
@@ -698,15 +725,7 @@ impl CertificatesForm {
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-            }
-        }
+        crate::job::poll_into(&mut self.job, &mut self.message);
     }
 }
 
@@ -720,7 +739,9 @@ impl FidoMode {
     pub fn label(self) -> &'static str {
         match self {
             FidoMode::Enroll => "enroll a FIDO2 credential (touch + PIN)",
-            FidoMode::TestDerive => "derive hmac-secret from a label (run twice to see it's deterministic)",
+            FidoMode::TestDerive => {
+                "derive hmac-secret from a label (run twice to see it's deterministic)"
+            }
         }
     }
 
@@ -795,30 +816,33 @@ impl FidoForm {
         self.message = Some("waiting for touch...".into());
         self.job = Some(Job::spawn(move || match mode {
             FidoMode::Enroll => fido::ctap::load_or_enroll_credential(&keys_dir, &pin)
-                .map(|id| format!("FIDO2 credential ready (id: {}...)", hex::encode(&id[..id.len().min(8)])))
+                .map(|id| {
+                    format!(
+                        "FIDO2 credential ready (id: {}...)",
+                        hex::encode(&id[..id.len().min(8)])
+                    )
+                })
                 .map_err(|e| e.to_string()),
             FidoMode::TestDerive => {
-                let credential_id = fido::ctap::load_or_enroll_credential(&keys_dir, &pin).map_err(|e| e.to_string())?;
+                let credential_id = fido::ctap::load_or_enroll_credential(&keys_dir, &pin)
+                    .map_err(|e| e.to_string())?;
                 let mut hasher = Sha256::new();
                 hasher.update(salt_label.as_bytes());
                 let salt: [u8; 32] = hasher.finalize().into();
                 fido::ctap::derive_secret(&credential_id, &salt, Some(&pin))
-                    .map(|secret| format!("derived secret for label '{salt_label}': {}", hex::encode(secret)))
+                    .map(|secret| {
+                        format!(
+                            "derived secret for label '{salt_label}': {}",
+                            hex::encode(secret)
+                        )
+                    })
                     .map_err(|e| e.to_string())
             }
         }));
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-            }
-        }
+        crate::job::poll_into(&mut self.job, &mut self.message);
     }
 }
 
@@ -954,7 +978,9 @@ impl PivForm {
                 self.message = Some("waiting for touch...".into());
                 self.job = Some(Job::spawn(move || {
                     piv::yubikey_piv::generate_signature_key(&keys_dir, &pin)
-                        .map(|identity| format!("PIV key generated, public key: {}", identity.public_key_hex))
+                        .map(|identity| {
+                            format!("PIV key generated, public key: {}", identity.public_key_hex)
+                        })
                         .map_err(|e| e.to_string())
                 }));
             }
@@ -1007,15 +1033,7 @@ impl PivForm {
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-            }
-        }
+        crate::job::poll_into(&mut self.job, &mut self.message);
     }
 }
 
@@ -1082,20 +1100,14 @@ impl HashForm {
         self.message = Some("hashing...".into());
         self.job = Some(Job::spawn(move || match mode {
             HashMode::Compute => tools::hash::compute(&path, algo).map_err(|e| e.to_string()),
-            HashMode::Verify => tools::hash::verify(&path).map(|report| report.summary()).map_err(|e| e.to_string()),
+            HashMode::Verify => tools::hash::verify(&path)
+                .map(|report| report.summary())
+                .map_err(|e| e.to_string()),
         }));
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-            }
-        }
+        crate::job::poll_into(&mut self.job, &mut self.message);
     }
 }
 
@@ -1153,26 +1165,29 @@ impl ShredForm {
             return;
         }
         if self.confirm.trim().to_uppercase() != "YES" {
-            self.message = Some("type YES in the confirm field to permanently delete this file".into());
+            self.message =
+                Some("type YES in the confirm field to permanently delete this file".into());
             return;
         }
 
         let path = PathBuf::from(self.path.trim());
 
         self.message = Some("shredding...".into());
-        self.job = Some(Job::spawn(move || tools::shred::shred_file(&path).map_err(|e| e.to_string())));
+        self.job = Some(Job::spawn(move || {
+            tools::shred::shred_file(&path).map_err(|e| e.to_string())
+        }));
     }
 
     pub fn poll_job(&mut self) {
-        if let Some(job) = &self.job {
-            if let Some(result) = job.poll() {
-                self.message = Some(match result {
-                    Ok(msg) => msg,
-                    Err(err) => format!("error: {err}"),
-                });
-                self.job = None;
-                self.confirm.clear();
-            }
+        if let Some(job) = &self.job
+            && let Some(result) = job.poll()
+        {
+            self.message = Some(match result {
+                Ok(msg) => msg,
+                Err(err) => format!("error: {err}"),
+            });
+            self.job = None;
+            self.confirm.clear();
         }
     }
 }

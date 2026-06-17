@@ -7,9 +7,14 @@ use crate::crypto::kdf::KEY_LEN;
 use crate::crypto::symmetric::encrypt_stream;
 use crate::error::AppError;
 
-pub fn write_container(output_path: &Path, header: &Header, key: &[u8; KEY_LEN], input: impl Read) -> Result<(), AppError> {
-    let header_bytes =
-        bincode::serde::encode_to_vec(header, bincode::config::standard()).map_err(|e| AppError::Container(e.to_string()))?;
+pub fn write_container(
+    output_path: &Path,
+    header: &Header,
+    key: &[u8; KEY_LEN],
+    input: impl Read,
+) -> Result<(), AppError> {
+    let header_bytes = bincode::serde::encode_to_vec(header, bincode::config::standard())
+        .map_err(|e| AppError::Container(e.to_string()))?;
 
     let file = File::create(output_path)?;
     let mut writer = BufWriter::new(file);

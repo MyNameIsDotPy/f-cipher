@@ -23,9 +23,19 @@ pub fn render(frame: &mut Frame, app: &App) {
         ])
         .split(area);
 
-    frame.render_widget(Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())), chunks[0]);
+    frame.render_widget(
+        Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())),
+        chunks[0],
+    );
 
-    render_field(frame, chunks[1], "File path", &form.file_path, form.focus == SignVerifyField::FilePath, false);
+    render_field(
+        frame,
+        chunks[1],
+        "File path",
+        &form.file_path,
+        form.focus == SignVerifyField::FilePath,
+        false,
+    );
     render_field(
         frame,
         chunks[2],
@@ -35,7 +45,13 @@ pub fn render(frame: &mut Frame, app: &App) {
         false,
     );
 
-    frame.render_widget(Paragraph::new(format!("Your signing public key: {}", app.own_signing_public_key_hex)), chunks[3]);
+    frame.render_widget(
+        Paragraph::new(format!(
+            "Your signing public key: {}",
+            app.own_signing_public_key_hex
+        )),
+        chunks[3],
+    );
 
     if let Some(message) = &form.message {
         frame.render_widget(Paragraph::new(message.as_str()), chunks[4]);

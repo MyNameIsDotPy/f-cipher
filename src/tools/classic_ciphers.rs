@@ -22,7 +22,11 @@ pub fn rot13(text: &str) -> String {
 }
 
 pub fn vigenere(text: &str, key: &str, decode: bool) -> String {
-    let key_bytes: Vec<u8> = key.bytes().filter(u8::is_ascii_alphabetic).map(|b| b.to_ascii_lowercase()).collect();
+    let key_bytes: Vec<u8> = key
+        .bytes()
+        .filter(u8::is_ascii_alphabetic)
+        .map(|b| b.to_ascii_lowercase())
+        .collect();
     if key_bytes.is_empty() {
         return text.to_string();
     }
@@ -65,7 +69,11 @@ pub fn xor_encode_to_hex(text: &str, key: &str) -> Result<String, String> {
         return Err("key required".into());
     }
     let key_bytes = key.as_bytes();
-    let out: Vec<u8> = text.bytes().enumerate().map(|(i, b)| b ^ key_bytes[i % key_bytes.len()]).collect();
+    let out: Vec<u8> = text
+        .bytes()
+        .enumerate()
+        .map(|(i, b)| b ^ key_bytes[i % key_bytes.len()])
+        .collect();
     Ok(hex::encode(out))
 }
 
@@ -75,7 +83,11 @@ pub fn xor_decode_from_hex(hex_text: &str, key: &str) -> Result<String, String> 
     }
     let bytes = hex::decode(hex_text.trim()).map_err(|e| e.to_string())?;
     let key_bytes = key.as_bytes();
-    let out: Vec<u8> = bytes.iter().enumerate().map(|(i, b)| b ^ key_bytes[i % key_bytes.len()]).collect();
+    let out: Vec<u8> = bytes
+        .iter()
+        .enumerate()
+        .map(|(i, b)| b ^ key_bytes[i % key_bytes.len()])
+        .collect();
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 

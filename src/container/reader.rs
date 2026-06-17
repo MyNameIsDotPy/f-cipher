@@ -14,7 +14,9 @@ pub fn read_header(input_path: &Path) -> Result<(Header, BufReader<File>), AppEr
         .read_exact(&mut magic)
         .map_err(|_| AppError::Container("file too short to be an f-cipher container".into()))?;
     if magic != MAGIC {
-        return Err(AppError::Container("not an f-cipher container (bad magic bytes)".into()));
+        return Err(AppError::Container(
+            "not an f-cipher container (bad magic bytes)".into(),
+        ));
     }
 
     let mut len_buf = [0u8; 4];
@@ -28,8 +30,9 @@ pub fn read_header(input_path: &Path) -> Result<(Header, BufReader<File>), AppEr
         .read_exact(&mut header_bytes)
         .map_err(|_| AppError::Container("truncated container header".into()))?;
 
-    let (header, _): (Header, usize) = bincode::serde::decode_from_slice(&header_bytes, bincode::config::standard())
-        .map_err(|e| AppError::Container(e.to_string()))?;
+    let (header, _): (Header, usize) =
+        bincode::serde::decode_from_slice(&header_bytes, bincode::config::standard())
+            .map_err(|e| AppError::Container(e.to_string()))?;
 
     Ok((header, reader))
 }

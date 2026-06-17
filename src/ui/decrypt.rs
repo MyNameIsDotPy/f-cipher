@@ -38,7 +38,14 @@ pub fn render(frame: &mut Frame, app: &App) {
         form.focus == DecryptField::OutputPath,
         false,
     );
-    render_field(frame, chunks[2], "Password", &form.password, form.focus == DecryptField::Password, true);
+    render_field(
+        frame,
+        chunks[2],
+        "Password",
+        &form.password,
+        form.focus == DecryptField::Password,
+        true,
+    );
 
     if let Some(message) = &form.message {
         frame.render_widget(Paragraph::new(message.as_str()), chunks[3]);

@@ -27,7 +27,8 @@ fn open_device() -> Result<ctap_hid_fido2::FidoKeyHid, AppError> {
     cfg.enable_keep_alive_msg = false;
     cfg.keep_alive_msg = String::new();
 
-    FidoKeyHidFactory::create(&cfg).map_err(|e| AppError::Container(format!("FIDO2 device error: {e}")))
+    FidoKeyHidFactory::create(&cfg)
+        .map_err(|e| AppError::Container(format!("FIDO2 device error: {e}")))
 }
 
 /// Loads the locally-remembered FIDO2 credential, enrolling a new one
@@ -39,8 +40,10 @@ pub fn load_or_enroll_credential(keys_dir: &Path, pin: &str) -> Result<Vec<u8>, 
 
     if path.exists() {
         let data = fs::read_to_string(&path)?;
-        let stored: StoredCredential = serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
-        return hex::decode(&stored.credential_id_hex).map_err(|e| AppError::Container(e.to_string()));
+        let stored: StoredCredential =
+            serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
+        return hex::decode(&stored.credential_id_hex)
+            .map_err(|e| AppError::Container(e.to_string()));
     }
 
     let device = open_device()?;
@@ -54,7 +57,10 @@ pub fn load_or_enroll_credential(keys_dir: &Path, pin: &str) -> Result<Vec<u8>, 
     let stored = StoredCredential {
         credential_id_hex: hex::encode(&credential_id),
     };
-    fs::write(&path, serde_json::to_string_pretty(&stored).map_err(|e| AppError::Container(e.to_string()))?)?;
+    fs::write(
+        &path,
+        serde_json::to_string_pretty(&stored).map_err(|e| AppError::Container(e.to_string()))?,
+    )?;
 
     Ok(credential_id)
 }
@@ -62,13 +68,23 @@ pub fn load_or_enroll_credential(keys_dir: &Path, pin: &str) -> Result<Vec<u8>, 
 /// Derives the hmac-secret output for `credential_id` given a 32-byte salt.
 /// Requires the authenticator to be present and (depending on its policy)
 /// a touch and/or the PIN.
-pub fn derive_secret(credential_id: &[u8], salt: &[u8; 32], pin: Option<&str>) -> Result<[u8; 32], AppError> {
+pub fn derive_secret(
+    credential_id: &[u8],
+    salt: &[u8; 32],
+    pin: Option<&str>,
+) -> Result<[u8; 32], AppError> {
     let device = open_device()?;
     let challenge = vec![0u8; 32];
     let extensions = vec![GetExtension::HmacSecret(Some(*salt))];
 
     let assertion = device
-        .get_assertion_with_extensios(RP_ID, &challenge, &[credential_id.to_vec()], pin, Some(&extensions))
+        .get_assertion_with_extensios(
+            RP_ID,
+            &challenge,
+            &[credential_id.to_vec()],
+            pin,
+            Some(&extensions),
+        )
         .map_err(|e| AppError::Container(format!("FIDO2 assertion failed: {e}")))?;
 
     for ext in assertion.extensions {
@@ -77,5 +93,7 @@ pub fn derive_secret(credential_id: &[u8], salt: &[u8; 32], pin: Option<&str>) -
         }
     }
 
-    Err(AppError::Container("authenticator did not return an hmac-secret output".into()))
+    Err(AppError::Container(
+        "authenticator did not return an hmac-secret output".into(),
+    ))
 }

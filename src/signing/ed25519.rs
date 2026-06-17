@@ -41,11 +41,14 @@ pub fn load_or_create(keys_dir: &Path) -> Result<SigningIdentity, AppError> {
 
     if path.exists() {
         let data = fs::read_to_string(&path)?;
-        let stored: StoredSigningIdentity = serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
+        let stored: StoredSigningIdentity =
+            serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
         let secret_bytes: [u8; 32] = hex::decode(&stored.secret_key_hex)
             .map_err(|e| AppError::Container(e.to_string()))?
             .try_into()
-            .map_err(|_| AppError::Container("corrupt signing identity file: bad secret key length".into()))?;
+            .map_err(|_| {
+                AppError::Container("corrupt signing identity file: bad secret key length".into())
+            })?;
         let signing_key = SigningKey::from_bytes(&secret_bytes);
         return Ok(SigningIdentity { signing_key });
     }
@@ -55,7 +58,8 @@ pub fn load_or_create(keys_dir: &Path) -> Result<SigningIdentity, AppError> {
         public_key_hex: hex::encode(signing_key.verifying_key().to_bytes()),
         secret_key_hex: hex::encode(signing_key.to_bytes()),
     };
-    let data = serde_json::to_string_pretty(&stored).map_err(|e| AppError::Container(e.to_string()))?;
+    let data =
+        serde_json::to_string_pretty(&stored).map_err(|e| AppError::Container(e.to_string()))?;
     fs::write(&path, data)?;
 
     #[cfg(unix)]

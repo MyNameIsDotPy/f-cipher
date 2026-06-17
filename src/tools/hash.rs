@@ -63,7 +63,9 @@ pub fn compute(input: &Path, algo: HashAlgo) -> Result<String, AppError> {
                 continue;
             }
             let path = entry.path();
-            let rel = path.strip_prefix(input).map_err(|e| AppError::Container(e.to_string()))?;
+            let rel = path
+                .strip_prefix(input)
+                .map_err(|e| AppError::Container(e.to_string()))?;
             let hash = algo.hash_file(path)?;
             entries.push((rel.to_string_lossy().into_owned(), hex::encode(hash)));
         }
@@ -85,7 +87,12 @@ pub fn compute(input: &Path, algo: HashAlgo) -> Result<String, AppError> {
         writeln!(file, "{hex}  {rel}")?;
     }
 
-    Ok(format!("{} file(s) hashed ({}) -> {}", entries.len(), algo.label(), manifest_path.display()))
+    Ok(format!(
+        "{} file(s) hashed ({}) -> {}",
+        entries.len(),
+        algo.label(),
+        manifest_path.display()
+    ))
 }
 
 pub struct VerifyReport {
@@ -113,11 +120,9 @@ impl VerifyReport {
 
 pub fn verify(manifest_path: &Path) -> Result<VerifyReport, AppError> {
     let manifest_str = manifest_path.to_string_lossy();
-    let base_dir = PathBuf::from(
-        manifest_str
-            .strip_suffix(".fcphash")
-            .ok_or_else(|| AppError::Container("not an f-cipher hash manifest (expected .fcphash suffix)".into()))?,
-    );
+    let base_dir = PathBuf::from(manifest_str.strip_suffix(".fcphash").ok_or_else(|| {
+        AppError::Container("not an f-cipher hash manifest (expected .fcphash suffix)".into())
+    })?);
 
     let file = File::open(manifest_path)?;
     let reader = BufReader::new(file);
@@ -140,13 +145,18 @@ pub fn verify(manifest_path: &Path) -> Result<VerifyReport, AppError> {
         let Some((hex_part, rel_part)) = line.split_once("  ") else {
             continue;
         };
-        let algo = algo.ok_or_else(|| AppError::Container("manifest missing algorithm header".into()))?;
+        let algo =
+            algo.ok_or_else(|| AppError::Container("manifest missing algorithm header".into()))?;
 
         // compute() points base_dir at the original input: a directory
         // when hashing a folder (so relative paths inside need joining),
         // or the single file itself when hashing one file (in which case
         // it's already the target -- joining would double the filename).
-        let target = if base_dir.is_dir() { base_dir.join(rel_part) } else { base_dir.clone() };
+        let target = if base_dir.is_dir() {
+            base_dir.join(rel_part)
+        } else {
+            base_dir.clone()
+        };
         if !target.exists() {
             missing.push(rel_part.to_string());
             continue;
@@ -160,5 +170,9 @@ pub fn verify(manifest_path: &Path) -> Result<VerifyReport, AppError> {
         }
     }
 
-    Ok(VerifyReport { ok, mismatched, missing })
+    Ok(VerifyReport {
+        ok,
+        mismatched,
+        missing,
+    })
 }

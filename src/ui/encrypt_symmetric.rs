@@ -24,13 +24,25 @@ pub fn render(frame: &mut Frame, app: &App) {
         ])
         .split(area);
 
-    frame.render_widget(Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.folder_mode.label())), chunks[0]);
+    frame.render_widget(
+        Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.folder_mode.label())),
+        chunks[0],
+    );
 
     let input_label = match form.folder_mode {
         crate::forms::FolderMode::SingleFile => "Input file path",
-        crate::forms::FolderMode::Archive | crate::forms::FolderMode::PerFile => "Input folder path",
+        crate::forms::FolderMode::Archive | crate::forms::FolderMode::PerFile => {
+            "Input folder path"
+        }
     };
-    render_field(frame, chunks[1], input_label, &form.input_path, form.focus == EncryptField::InputPath, false);
+    render_field(
+        frame,
+        chunks[1],
+        input_label,
+        &form.input_path,
+        form.focus == EncryptField::InputPath,
+        false,
+    );
     render_field(
         frame,
         chunks[2],
@@ -39,7 +51,14 @@ pub fn render(frame: &mut Frame, app: &App) {
         form.focus == EncryptField::OutputPath,
         false,
     );
-    render_field(frame, chunks[3], "Password", &form.password, form.focus == EncryptField::Password, true);
+    render_field(
+        frame,
+        chunks[3],
+        "Password",
+        &form.password,
+        form.focus == EncryptField::Password,
+        true,
+    );
     render_field(
         frame,
         chunks[4],

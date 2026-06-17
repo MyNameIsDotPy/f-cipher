@@ -28,7 +28,11 @@ pub struct Header {
 }
 
 impl Header {
-    fn base(mode: Mode, nonce_prefix: [u8; NONCE_PREFIX_LEN], original_filename: Option<String>) -> Self {
+    fn base(
+        mode: Mode,
+        nonce_prefix: [u8; NONCE_PREFIX_LEN],
+        original_filename: Option<String>,
+    ) -> Self {
         let created_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -65,7 +69,11 @@ impl Header {
         nonce_prefix: [u8; NONCE_PREFIX_LEN],
         original_filename: Option<String>,
     ) -> Self {
-        let mut header = Self::base(Mode::SymmetricFolderArchive, nonce_prefix, original_filename);
+        let mut header = Self::base(
+            Mode::SymmetricFolderArchive,
+            nonce_prefix,
+            original_filename,
+        );
         header.kdf_params = Some(kdf_params);
         header.salt = Some(salt);
         header

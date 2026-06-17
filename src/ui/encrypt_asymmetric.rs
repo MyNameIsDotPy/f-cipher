@@ -23,7 +23,14 @@ pub fn render(frame: &mut Frame, app: &App) {
         ])
         .split(area);
 
-    render_field(frame, chunks[0], "Input file path", &form.input_path, form.focus == EncryptAsymmetricField::InputPath, false);
+    render_field(
+        frame,
+        chunks[0],
+        "Input file path",
+        &form.input_path,
+        form.focus == EncryptAsymmetricField::InputPath,
+        false,
+    );
     render_field(
         frame,
         chunks[1],
@@ -41,7 +48,13 @@ pub fn render(frame: &mut Frame, app: &App) {
         false,
     );
 
-    frame.render_widget(Paragraph::new(format!("Your public key (share this): {}", app.own_public_key_hex)), chunks[3]);
+    frame.render_widget(
+        Paragraph::new(format!(
+            "Your public key (share this): {}",
+            app.own_public_key_hex
+        )),
+        chunks[3],
+    );
 
     if let Some(message) = &form.message {
         frame.render_widget(Paragraph::new(message.as_str()), chunks[4]);

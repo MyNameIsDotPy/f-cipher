@@ -21,8 +21,17 @@ pub fn render(frame: &mut Frame, app: &App) {
         ])
         .split(area);
 
-    frame.render_widget(Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())), chunks[0]);
-    frame.render_widget(Paragraph::new(format!("Algorithm: {}  (F3 to cycle, used in compute mode)", form.algo.label())), chunks[1]);
+    frame.render_widget(
+        Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())),
+        chunks[0],
+    );
+    frame.render_widget(
+        Paragraph::new(format!(
+            "Algorithm: {}  (F3 to cycle, used in compute mode)",
+            form.algo.label()
+        )),
+        chunks[1],
+    );
 
     let label = match form.mode {
         crate::forms::HashMode::Compute => "File or folder path",
@@ -34,5 +43,8 @@ pub fn render(frame: &mut Frame, app: &App) {
         frame.render_widget(Paragraph::new(message.as_str()), chunks[3]);
     }
 
-    frame.render_widget(Paragraph::new("F2: mode  F3: algorithm  Enter: run  Esc: back"), chunks[4]);
+    frame.render_widget(
+        Paragraph::new("F2: mode  F3: algorithm  Enter: run  Esc: back"),
+        chunks[4],
+    );
 }

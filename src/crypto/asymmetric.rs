@@ -17,7 +17,8 @@ pub fn derive_shared_key(secret: &StaticSecret, other_public: &PublicKey) -> [u8
     let shared = secret.diffie_hellman(other_public);
     let hk = Hkdf::<Sha256>::new(None, shared.as_bytes());
     let mut okm = [0u8; KEY_LEN];
-    hk.expand(b"f-cipher x25519 v1", &mut okm).expect("32 is a valid HKDF-SHA256 output length");
+    hk.expand(b"f-cipher x25519 v1", &mut okm)
+        .expect("32 is a valid HKDF-SHA256 output length");
     okm
 }
 

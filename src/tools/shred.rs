@@ -34,5 +34,8 @@ pub fn shred_file(path: &Path) -> Result<String, AppError> {
     }
 
     std::fs::remove_file(path)?;
-    Ok(format!("overwrote and deleted {} ({len} bytes)", path.display()))
+    Ok(format!(
+        "overwrote and deleted {} ({len} bytes)",
+        path.display()
+    ))
 }

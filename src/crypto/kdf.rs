@@ -26,9 +26,18 @@ impl Default for KdfParams {
     }
 }
 
-pub fn derive_key(password: &[u8], salt: &[u8; SALT_LEN], params: &KdfParams) -> Result<Zeroizing<[u8; KEY_LEN]>, AppError> {
-    let argon2_params = Params::new(params.memory_kib, params.time_cost, params.parallelism, Some(KEY_LEN))
-        .map_err(|e| AppError::Kdf(e.to_string()))?;
+pub fn derive_key(
+    password: &[u8],
+    salt: &[u8; SALT_LEN],
+    params: &KdfParams,
+) -> Result<Zeroizing<[u8; KEY_LEN]>, AppError> {
+    let argon2_params = Params::new(
+        params.memory_kib,
+        params.time_cost,
+        params.parallelism,
+        Some(KEY_LEN),
+    )
+    .map_err(|e| AppError::Kdf(e.to_string()))?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon2_params);
 
     let mut out = Zeroizing::new([0u8; KEY_LEN]);

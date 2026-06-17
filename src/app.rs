@@ -3,8 +3,8 @@ use crossterm::event::{KeyCode, KeyEvent};
 use crate::config::Paths;
 use crate::error::AppError;
 use crate::forms::{
-    CertificatesForm, CipherForm, DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm, FidoForm, HashForm, PassgenForm, PivForm,
-    ShredForm, SignVerifyForm,
+    CertificatesForm, CipherForm, DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm,
+    FidoForm, HashForm, PassgenForm, PivForm, ShredForm, SignVerifyForm,
 };
 use crate::identity;
 use crate::signing;
@@ -57,7 +57,12 @@ pub const MENU_ITEMS: &[Screen] = &[
     Screen::Tools,
 ];
 
-pub const TOOLS_MENU_ITEMS: &[Screen] = &[Screen::ToolsHash, Screen::ToolsShred, Screen::ToolsPassgen, Screen::ToolsCiphers];
+pub const TOOLS_MENU_ITEMS: &[Screen] = &[
+    Screen::ToolsHash,
+    Screen::ToolsShred,
+    Screen::ToolsPassgen,
+    Screen::ToolsCiphers,
+];
 
 pub struct App {
     pub paths: Paths,
@@ -357,5 +362,4 @@ impl App {
             _ => {}
         }
     }
-
 }

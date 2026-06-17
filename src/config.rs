@@ -13,7 +13,8 @@ pub struct Paths {
 
 impl Paths {
     pub fn discover() -> Result<Self, AppError> {
-        let dirs = ProjectDirs::from("dev", "f-cipher", "f-cipher").ok_or(AppError::NoProjectDirs)?;
+        let dirs =
+            ProjectDirs::from("dev", "f-cipher", "f-cipher").ok_or(AppError::NoProjectDirs)?;
         let config_dir = dirs.config_dir().to_path_buf();
         let data_dir = dirs.data_dir().to_path_buf();
         let keys_dir = data_dir.join("keys");

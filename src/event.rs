@@ -21,12 +21,11 @@ impl EventHandler {
             loop {
                 let timeout = tick_rate.saturating_sub(last_tick.elapsed());
 
-                if event::poll(timeout).unwrap_or(false) {
-                    if let Ok(event::Event::Key(key)) = event::read() {
-                        if sender.send(Event::Key(key)).is_err() {
-                            return;
-                        }
-                    }
+                if event::poll(timeout).unwrap_or(false)
+                    && let Ok(event::Event::Key(key)) = event::read()
+                    && sender.send(Event::Key(key)).is_err()
+                {
+                    return;
                 }
 
                 if last_tick.elapsed() >= tick_rate {

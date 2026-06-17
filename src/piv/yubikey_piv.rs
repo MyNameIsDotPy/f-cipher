@@ -28,7 +28,9 @@ pub fn load_identity(keys_dir: &Path) -> Result<Option<PivIdentity>, AppError> {
         return Ok(None);
     }
     let data = fs::read_to_string(path)?;
-    serde_json::from_str(&data).map(Some).map_err(|e| AppError::Container(e.to_string()))
+    serde_json::from_str(&data)
+        .map(Some)
+        .map_err(|e| AppError::Container(e.to_string()))
 }
 
 /// Generates a new ECDSA P-256 keypair in the YubiKey's PIV Signature slot
@@ -36,7 +38,8 @@ pub fn load_identity(keys_dir: &Path) -> Result<Option<PivIdentity>, AppError> {
 /// key never leaves the device; only the resulting public key is recorded
 /// locally so file signatures can be verified without the hardware present.
 pub fn generate_signature_key(keys_dir: &Path, pin: &str) -> Result<PivIdentity, AppError> {
-    let mut yk = YubiKey::open().map_err(|e| AppError::Container(format!("could not open YubiKey: {e}")))?;
+    let mut yk =
+        YubiKey::open().map_err(|e| AppError::Container(format!("could not open YubiKey: {e}")))?;
     yk.verify_pin(pin.as_bytes())
         .map_err(|e| AppError::Container(format!("PIV PIN verification failed: {e}")))?;
     // Key generation is a slot-management operation gated by the management
@@ -44,18 +47,29 @@ pub fn generate_signature_key(keys_dir: &Path, pin: &str) -> Result<PivIdentity,
     // get_default() picks the right algorithm/value for this device's
     // firmware (3DES on older keys, AES-192 on 5.7+) -- fine for a freshly
     // unboxed YubiKey, but won't work once the management key is changed.
-    let mgm_key = MgmKey::get_default(&yk).map_err(|e| AppError::Container(format!("could not determine default management key: {e}")))?;
+    let mgm_key = MgmKey::get_default(&yk).map_err(|e| {
+        AppError::Container(format!("could not determine default management key: {e}"))
+    })?;
     yk.authenticate(&mgm_key)
         .map_err(|e| AppError::Container(format!("management key authentication failed: {e}")))?;
 
-    let spki = piv::generate(&mut yk, SIGNATURE_SLOT, AlgorithmId::EccP256, PinPolicy::Once, TouchPolicy::Always)
-        .map_err(|e| AppError::Container(format!("PIV key generation failed: {e}")))?;
+    let spki = piv::generate(
+        &mut yk,
+        SIGNATURE_SLOT,
+        AlgorithmId::EccP256,
+        PinPolicy::Once,
+        TouchPolicy::Always,
+    )
+    .map_err(|e| AppError::Container(format!("PIV key generation failed: {e}")))?;
 
     let public_key_hex = hex::encode(spki.subject_public_key.raw_bytes());
     let identity = PivIdentity { public_key_hex };
 
     let path = keys_dir.join(IDENTITY_FILE);
-    fs::write(&path, serde_json::to_string_pretty(&identity).map_err(|e| AppError::Container(e.to_string()))?)?;
+    fs::write(
+        &path,
+        serde_json::to_string_pretty(&identity).map_err(|e| AppError::Container(e.to_string()))?,
+    )?;
 
     Ok(identity)
 }
@@ -68,7 +82,8 @@ pub fn generate_signature_key(keys_dir: &Path, pin: &str) -> Result<PivIdentity,
 /// touched yet, so the caller is expected to poll. We retry for ~15s,
 /// which is roughly the window the device itself allows for a touch.
 pub fn sign_prehash(pin: &str, prehash: &[u8; 32]) -> Result<Vec<u8>, AppError> {
-    let mut yk = YubiKey::open().map_err(|e| AppError::Container(format!("could not open YubiKey: {e}")))?;
+    let mut yk =
+        YubiKey::open().map_err(|e| AppError::Container(format!("could not open YubiKey: {e}")))?;
     yk.verify_pin(pin.as_bytes())
         .map_err(|e| AppError::Container(format!("PIV PIN verification failed: {e}")))?;
 
@@ -141,7 +156,8 @@ pub fn sign_file(file_path: &Path, pin: &str, identity: &PivIdentity) -> Result<
     };
 
     let sig_path = piv_sig_path_for(file_path);
-    let data = serde_json::to_string_pretty(&sig_file).map_err(|e| AppError::Container(e.to_string()))?;
+    let data =
+        serde_json::to_string_pretty(&sig_file).map_err(|e| AppError::Container(e.to_string()))?;
     fs::write(&sig_path, data)?;
     Ok(sig_path)
 }
@@ -162,13 +178,19 @@ impl PivVerifyOutcome {
 /// software -- does not require the YubiKey to be present.
 pub fn verify_file(file_path: &Path, sig_path: &Path) -> Result<PivVerifyOutcome, AppError> {
     let data = fs::read_to_string(sig_path)?;
-    let sig_file: PivSignatureFile = serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
+    let sig_file: PivSignatureFile =
+        serde_json::from_str(&data).map_err(|e| AppError::Container(e.to_string()))?;
 
     let actual_hash = sha256_file(file_path)?;
     let hash_matches = hex::encode(actual_hash) == sig_file.file_hash_hex;
 
-    let der_signature = hex::decode(&sig_file.signature_der_hex).map_err(|e| AppError::Container(e.to_string()))?;
-    let signature_valid = verify(&sig_file.signer_public_key_hex, &actual_hash, &der_signature);
+    let der_signature =
+        hex::decode(&sig_file.signature_der_hex).map_err(|e| AppError::Container(e.to_string()))?;
+    let signature_valid = verify(
+        &sig_file.signer_public_key_hex,
+        &actual_hash,
+        &der_signature,
+    );
 
     Ok(PivVerifyOutcome {
         hash_matches,
