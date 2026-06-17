@@ -1,0 +1,96 @@
+use crossterm::event::{KeyCode, KeyEvent};
+
+use crate::config::Paths;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Home,
+    EncryptSymmetric,
+    EncryptAsymmetric,
+    Decrypt,
+    SignVerify,
+    Certificates,
+    Fido,
+    Piv,
+    Tools,
+}
+
+impl Screen {
+    pub fn title(self) -> &'static str {
+        match self {
+            Screen::Home => "f-cipher",
+            Screen::EncryptSymmetric => "Encrypt (password)",
+            Screen::EncryptAsymmetric => "Encrypt (to recipient key)",
+            Screen::Decrypt => "Decrypt",
+            Screen::SignVerify => "Sign & Verify",
+            Screen::Certificates => "Certificates",
+            Screen::Fido => "FIDO2 unlock",
+            Screen::Piv => "YubiKey PIV signing",
+            Screen::Tools => "Tools",
+        }
+    }
+}
+
+pub const MENU_ITEMS: &[Screen] = &[
+    Screen::EncryptSymmetric,
+    Screen::EncryptAsymmetric,
+    Screen::Decrypt,
+    Screen::SignVerify,
+    Screen::Certificates,
+    Screen::Fido,
+    Screen::Piv,
+    Screen::Tools,
+];
+
+pub struct App {
+    pub paths: Paths,
+    pub screen: Screen,
+    pub menu_index: usize,
+    pub should_quit: bool,
+}
+
+impl App {
+    pub fn new(paths: Paths) -> Self {
+        Self {
+            paths,
+            screen: Screen::Home,
+            menu_index: 0,
+            should_quit: false,
+        }
+    }
+
+    pub fn on_tick(&mut self) {}
+
+    pub fn on_key(&mut self, key: KeyEvent) {
+        match self.screen {
+            Screen::Home => self.on_key_home(key),
+            _ => self.on_key_placeholder(key),
+        }
+    }
+
+    fn on_key_home(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+            KeyCode::Up | KeyCode::Char('k') => {
+                if self.menu_index == 0 {
+                    self.menu_index = MENU_ITEMS.len() - 1;
+                } else {
+                    self.menu_index -= 1;
+                }
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.menu_index = (self.menu_index + 1) % MENU_ITEMS.len();
+            }
+            KeyCode::Enter => {
+                self.screen = MENU_ITEMS[self.menu_index];
+            }
+            _ => {}
+        }
+    }
+
+    fn on_key_placeholder(&mut self, key: KeyEvent) {
+        if matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) {
+            self.screen = Screen::Home;
+        }
+    }
+}
