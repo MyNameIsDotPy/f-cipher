@@ -52,7 +52,7 @@ pub fn encrypt_folder_per_file(
             std::fs::create_dir_all(parent)?;
         }
 
-        container::encrypt_file_with_key(path, &output_file, &key, kdf_params, salt)?;
+        container::encrypt_file_with_key(path, &output_file, &key, kdf_params, salt, |_| {})?;
         count += 1;
     }
 
@@ -118,7 +118,7 @@ pub fn decrypt_folder_per_file(
         let key = &cached_key.as_ref().unwrap().2;
 
         let output = File::create(&output_file)?;
-        decrypt_stream(key, &header.nonce_prefix, &mut stream, output)?;
+        decrypt_stream(key, &header.nonce_prefix, &mut stream, output, 0, |_| {})?;
         count += 1;
     }
 

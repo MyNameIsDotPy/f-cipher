@@ -12,6 +12,8 @@ pub fn write_container(
     header: &Header,
     key: &[u8; KEY_LEN],
     input: impl Read,
+    total_bytes: u64,
+    on_progress: impl Fn(f64),
 ) -> Result<(), AppError> {
     let header_bytes = bincode::serde::encode_to_vec(header, bincode::config::standard())
         .map_err(|e| AppError::Container(e.to_string()))?;
@@ -22,7 +24,7 @@ pub fn write_container(
     writer.write_all(&(header_bytes.len() as u32).to_be_bytes())?;
     writer.write_all(&header_bytes)?;
 
-    encrypt_stream(key, &header.nonce_prefix, input, &mut writer)?;
+    encrypt_stream(key, &header.nonce_prefix, input, &mut writer, total_bytes, on_progress)?;
     writer.flush()?;
     Ok(())
 }

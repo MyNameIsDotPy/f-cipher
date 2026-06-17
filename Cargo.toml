@@ -6,9 +6,12 @@ edition = "2024"
 [dependencies]
 aes-gcm = "0.10.3"
 anyhow = "1.0.102"
+arboard = "3"
 argon2 = "0.5.3"
+base64 = "0.22"
 bincode = { version = "2", features = ["serde"] }
 blake3 = "1.8.5"
+clap = { version = "4", features = ["derive"] }
 crossterm = "0.29.0"
 ctap-hid-fido2 = "3.5.11"
 directories = "6.0.0"
@@ -20,6 +23,7 @@ pcsc = "2.9.0"
 rand = "0.10.1"
 rand_core = "0.6"
 ratatui = "0.30.1"
+rpassword = "7"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
 sha2 = "0.11.0"

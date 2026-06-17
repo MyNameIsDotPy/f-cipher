@@ -50,6 +50,7 @@ pub struct EncryptSymmetricForm {
     pub focus: EncryptField,
     pub folder_mode: FolderMode,
     pub message: Option<String>,
+    pub progress: Option<f64>,
     pub job: Option<Job>,
 }
 
@@ -63,6 +64,7 @@ impl Default for EncryptSymmetricForm {
             focus: EncryptField::InputPath,
             folder_mode: FolderMode::SingleFile,
             message: None,
+            progress: None,
             job: None,
         }
     }
@@ -130,16 +132,17 @@ impl EncryptSymmetricForm {
         let mode = self.folder_mode;
 
         self.message = Some("encrypting...".into());
-        self.job = Some(Job::spawn(move || {
+        self.job = Some(Job::spawn_with_progress(move |report| {
             let result = match mode {
                 FolderMode::SingleFile => {
-                    container::encrypt_file_with_password(&input_path, &output_path, &password)
+                    container::encrypt_file_with_password(&input_path, &output_path, &password, report)
                         .map(|()| format!("encrypted -> {}", output_path.display()))
                 }
                 FolderMode::Archive => crate::folder::archive_mode::encrypt_folder_archive(
                     &input_path,
                     &output_path,
                     &password,
+                    report,
                 ),
                 FolderMode::PerFile => crate::folder::per_file_mode::encrypt_folder_per_file(
                     &input_path,
@@ -152,7 +155,7 @@ impl EncryptSymmetricForm {
     }
 
     pub fn poll_job(&mut self) {
-        crate::job::poll_into(&mut self.job, &mut self.message);
+        crate::job::poll_into_progress(&mut self.job, &mut self.message, &mut self.progress);
     }
 }
 
@@ -169,6 +172,7 @@ pub struct EncryptAsymmetricForm {
     pub recipient_public_key: String,
     pub focus: EncryptAsymmetricField,
     pub message: Option<String>,
+    pub progress: Option<f64>,
     pub job: Option<Job>,
 }
 
@@ -180,6 +184,7 @@ impl Default for EncryptAsymmetricForm {
             recipient_public_key: String::new(),
             focus: EncryptAsymmetricField::InputPath,
             message: None,
+            progress: None,
             job: None,
         }
     }
@@ -236,15 +241,15 @@ impl EncryptAsymmetricForm {
         let output_path = PathBuf::from(self.effective_output_path());
 
         self.message = Some("encrypting...".into());
-        self.job = Some(Job::spawn(move || {
-            container::encrypt_file_to_recipient(&input_path, &output_path, &recipient_public)
+        self.job = Some(Job::spawn_with_progress(move |report| {
+            container::encrypt_file_to_recipient(&input_path, &output_path, &recipient_public, report)
                 .map(|()| format!("encrypted -> {}", output_path.display()))
                 .map_err(|e| e.to_string())
         }));
     }
 
     pub fn poll_job(&mut self) {
-        crate::job::poll_into(&mut self.job, &mut self.message);
+        crate::job::poll_into_progress(&mut self.job, &mut self.message, &mut self.progress);
     }
 }
 
@@ -261,6 +266,7 @@ pub struct DecryptForm {
     pub password: String,
     pub focus: DecryptField,
     pub message: Option<String>,
+    pub progress: Option<f64>,
     pub job: Option<Job>,
 }
 
@@ -272,6 +278,7 @@ impl Default for DecryptForm {
             password: String::new(),
             focus: DecryptField::InputPath,
             message: None,
+            progress: None,
             job: None,
         }
     }
@@ -330,7 +337,7 @@ impl DecryptForm {
         let password = self.password.clone();
 
         self.message = Some("decrypting...".into());
-        self.job = Some(Job::spawn(move || {
+        self.job = Some(Job::spawn_with_progress(move |report| {
             let result = if input_path.is_dir() {
                 crate::folder::per_file_mode::decrypt_folder_per_file(
                     &input_path,
@@ -338,14 +345,14 @@ impl DecryptForm {
                     &password,
                 )
             } else {
-                container::decrypt_auto(&input_path, &output_path, &password, &keys_dir)
+                container::decrypt_auto(&input_path, &output_path, &password, &keys_dir, report)
             };
             result.map_err(|e| e.to_string())
         }));
     }
 
     pub fn poll_job(&mut self) {
-        crate::job::poll_into(&mut self.job, &mut self.message);
+        crate::job::poll_into_progress(&mut self.job, &mut self.message, &mut self.progress);
     }
 }
 
@@ -1383,5 +1390,118 @@ impl CipherForm {
             Ok(output) => output,
             Err(e) => format!("error: {e}"),
         });
+    }
+}
+
+// ── Text Cipher ───────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextCipherMode {
+    Encrypt,
+    Decrypt,
+}
+
+impl TextCipherMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            TextCipherMode::Encrypt => "encrypt text → Base64 ciphertext",
+            TextCipherMode::Decrypt => "decrypt Base64 ciphertext → text",
+        }
+    }
+
+    pub fn cycle(self) -> Self {
+        match self {
+            TextCipherMode::Encrypt => TextCipherMode::Decrypt,
+            TextCipherMode::Decrypt => TextCipherMode::Encrypt,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextCipherField {
+    Text,
+    Password,
+}
+
+pub struct TextCipherForm {
+    pub mode: TextCipherMode,
+    pub text: String,
+    pub password: String,
+    pub focus: TextCipherField,
+    pub result: Option<String>,
+    pub message: Option<String>,
+}
+
+impl Default for TextCipherForm {
+    fn default() -> Self {
+        Self {
+            mode: TextCipherMode::Encrypt,
+            text: String::new(),
+            password: String::new(),
+            focus: TextCipherField::Text,
+            result: None,
+            message: None,
+        }
+    }
+}
+
+impl TextCipherForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            TextCipherField::Text => &mut self.text,
+            TextCipherField::Password => &mut self.password,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        self.focus = match self.focus {
+            TextCipherField::Text => TextCipherField::Password,
+            TextCipherField::Password => TextCipherField::Text,
+        };
+    }
+
+    pub fn prev_field(&mut self) {
+        self.next_field();
+    }
+
+    pub fn submit(&mut self) {
+        if self.text.trim().is_empty() {
+            self.message = Some("text is required".into());
+            return;
+        }
+        if self.password.is_empty() {
+            self.message = Some("password is required".into());
+            return;
+        }
+
+        let result = match self.mode {
+            TextCipherMode::Encrypt => {
+                crate::container::encrypt_text_with_password(&self.text, &self.password)
+                    .map_err(|e| e.to_string())
+            }
+            TextCipherMode::Decrypt => {
+                crate::container::decrypt_text_with_password(&self.text, &self.password)
+                    .map_err(|e| e.to_string())
+            }
+        };
+
+        match result {
+            Ok(output) => {
+                self.result = Some(output);
+                self.message = None;
+            }
+            Err(e) => {
+                self.result = None;
+                self.message = Some(format!("error: {e}"));
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.text.clear();
+        self.password.clear();
+        self.result = None;
+        self.message = None;
+        self.focus = TextCipherField::Text;
     }
 }

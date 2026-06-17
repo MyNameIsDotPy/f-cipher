@@ -30,6 +30,7 @@ pub fn encrypt_folder_archive(
     input_dir: &Path,
     output_path: &Path,
     password: &str,
+    on_progress: impl Fn(f64),
 ) -> Result<String, AppError> {
     if !input_dir.is_dir() {
         return Err(AppError::Container(format!(
@@ -57,8 +58,9 @@ pub fn encrypt_folder_archive(
         .map(|n| n.to_string_lossy().into_owned());
     let header = Header::new_folder_archive(kdf_params, salt, nonce_prefix, folder_name);
 
+    let total_bytes = std::fs::metadata(&tmp_path).map(|m| m.len()).unwrap_or(0);
     let tar_input = File::open(&tmp_path)?;
-    write_container(output_path, &header, &key, tar_input)?;
+    write_container(output_path, &header, &key, tar_input, total_bytes, on_progress)?;
 
     Ok(format!(
         "encrypted folder (archive) -> {}",
@@ -66,20 +68,19 @@ pub fn encrypt_folder_archive(
     ))
 }
 
-/// Decrypts the tar payload of a `SymmetricFolderArchive` container into
-/// `output_dir`. Called from `container::decrypt_auto` once the header's
-/// mode flag has already been read and the key already derived.
 pub fn finish_decrypt_archive(
     key: &[u8; KEY_LEN],
     header: &Header,
     stream: &mut impl std::io::Read,
     output_dir: &Path,
+    total_bytes: u64,
+    on_progress: impl Fn(f64),
 ) -> Result<String, AppError> {
     let tmp_path = temp_tar_path();
     let _guard = TempFileGuard(tmp_path.clone());
     {
         let tmp_file = File::create(&tmp_path)?;
-        decrypt_stream(key, &header.nonce_prefix, stream, tmp_file)?;
+        decrypt_stream(key, &header.nonce_prefix, stream, tmp_file, total_bytes, on_progress)?;
     }
 
     std::fs::create_dir_all(output_dir)?;

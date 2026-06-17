@@ -1,36 +1,37 @@
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout};
-use ratatui::widgets::Paragraph;
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
 
 use crate::app::App;
 use crate::forms::SignVerifyField;
 
-use super::widgets::render_field;
+use super::widgets::{
+    render_field, render_footer, render_mode_line, render_readonly_field, render_screen_header,
+    render_status_message,
+};
 
-pub fn render(frame: &mut Frame, app: &App) {
-    let area = frame.area();
+pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let form = &app.sign_verify_form;
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(1),
-            Constraint::Length(3),
-            Constraint::Length(3),
-            Constraint::Length(1),
-            Constraint::Min(1),
-            Constraint::Length(1),
+            Constraint::Length(1), // header
+            Constraint::Length(1), // mode indicator
+            Constraint::Length(3), // file path
+            Constraint::Length(3), // signature path
+            Constraint::Length(3), // own signing key (readonly)
+            Constraint::Min(1),    // message
+            Constraint::Length(2), // footer
         ])
         .split(area);
 
-    frame.render_widget(
-        Paragraph::new(format!("Mode: {}  (F2 to cycle)", form.mode.label())),
-        chunks[0],
-    );
+    render_screen_header(frame, chunks[0], app.screen.title());
+
+    render_mode_line(frame, chunks[1], "Mode", form.mode.label(), "F2 to cycle");
 
     render_field(
         frame,
-        chunks[1],
+        chunks[2],
         "File path",
         &form.file_path,
         form.focus == SignVerifyField::FilePath,
@@ -38,27 +39,26 @@ pub fn render(frame: &mut Frame, app: &App) {
     );
     render_field(
         frame,
-        chunks[2],
+        chunks[3],
         &format!("Signature path (blank = {})", form.effective_sig_path()),
         &form.sig_path,
         form.focus == SignVerifyField::SigPath,
         false,
     );
-
-    frame.render_widget(
-        Paragraph::new(format!(
-            "Your signing public key: {}",
-            app.own_signing_public_key_hex
-        )),
-        chunks[3],
+    render_readonly_field(
+        frame,
+        chunks[4],
+        "Your signing public key (share this)",
+        &app.own_signing_public_key_hex,
     );
 
     if let Some(message) = &form.message {
-        frame.render_widget(Paragraph::new(message.as_str()), chunks[4]);
+        render_status_message(frame, chunks[5], message);
     }
 
-    frame.render_widget(
-        Paragraph::new("Tab/\u{2191}\u{2193}: switch field  F2: mode  Enter: run  Esc: back"),
-        chunks[5],
+    render_footer(
+        frame,
+        chunks[6],
+        "Tab/↑↓: field   F2: mode   Enter: run   Ctrl+F: file picker   Esc: back",
     );
 }
