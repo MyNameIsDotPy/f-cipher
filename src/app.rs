@@ -1,6 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::config::Paths;
+use crate::forms::{DecryptForm, EncryptSymmetricForm};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -47,6 +48,8 @@ pub struct App {
     pub screen: Screen,
     pub menu_index: usize,
     pub should_quit: bool,
+    pub encrypt_form: EncryptSymmetricForm,
+    pub decrypt_form: DecryptForm,
 }
 
 impl App {
@@ -56,15 +59,52 @@ impl App {
             screen: Screen::Home,
             menu_index: 0,
             should_quit: false,
+            encrypt_form: EncryptSymmetricForm::default(),
+            decrypt_form: DecryptForm::default(),
         }
     }
 
-    pub fn on_tick(&mut self) {}
+    pub fn on_tick(&mut self) {
+        self.encrypt_form.poll_job();
+        self.decrypt_form.poll_job();
+    }
 
     pub fn on_key(&mut self, key: KeyEvent) {
         match self.screen {
             Screen::Home => self.on_key_home(key),
+            Screen::EncryptSymmetric => self.on_key_encrypt_symmetric(key),
+            Screen::Decrypt => self.on_key_decrypt(key),
             _ => self.on_key_placeholder(key),
+        }
+    }
+
+    fn on_key_encrypt_symmetric(&mut self, key: KeyEvent) {
+        let form = &mut self.encrypt_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_decrypt(&mut self, key: KeyEvent) {
+        let form = &mut self.decrypt_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
         }
     }
 

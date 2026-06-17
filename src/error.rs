@@ -7,4 +7,13 @@ pub enum AppError {
 
     #[error("could not determine a config/data directory for this platform")]
     NoProjectDirs,
+
+    #[error("key derivation failed: {0}")]
+    Kdf(String),
+
+    #[error("{0}")]
+    Crypto(String),
+
+    #[error("container format error: {0}")]
+    Container(String),
 }

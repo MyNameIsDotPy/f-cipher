@@ -1,0 +1,219 @@
+use std::path::PathBuf;
+
+use crate::container;
+use crate::job::Job;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EncryptField {
+    InputPath,
+    OutputPath,
+    Password,
+    ConfirmPassword,
+}
+
+pub struct EncryptSymmetricForm {
+    pub input_path: String,
+    pub output_path: String,
+    pub password: String,
+    pub confirm_password: String,
+    pub focus: EncryptField,
+    pub message: Option<String>,
+    pub job: Option<Job>,
+}
+
+impl Default for EncryptSymmetricForm {
+    fn default() -> Self {
+        Self {
+            input_path: String::new(),
+            output_path: String::new(),
+            password: String::new(),
+            confirm_password: String::new(),
+            focus: EncryptField::InputPath,
+            message: None,
+            job: None,
+        }
+    }
+}
+
+impl EncryptSymmetricForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            EncryptField::InputPath => &mut self.input_path,
+            EncryptField::OutputPath => &mut self.output_path,
+            EncryptField::Password => &mut self.password,
+            EncryptField::ConfirmPassword => &mut self.confirm_password,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        self.focus = match self.focus {
+            EncryptField::InputPath => EncryptField::OutputPath,
+            EncryptField::OutputPath => EncryptField::Password,
+            EncryptField::Password => EncryptField::ConfirmPassword,
+            EncryptField::ConfirmPassword => EncryptField::InputPath,
+        };
+    }
+
+    pub fn prev_field(&mut self) {
+        self.focus = match self.focus {
+            EncryptField::InputPath => EncryptField::ConfirmPassword,
+            EncryptField::OutputPath => EncryptField::InputPath,
+            EncryptField::Password => EncryptField::OutputPath,
+            EncryptField::ConfirmPassword => EncryptField::Password,
+        };
+    }
+
+    pub fn effective_output_path(&self) -> String {
+        if !self.output_path.is_empty() {
+            return self.output_path.clone();
+        }
+        format!("{}.fcph", self.input_path.trim())
+    }
+
+    pub fn submit(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        if self.input_path.trim().is_empty() {
+            self.message = Some("input path is required".into());
+            return;
+        }
+        if self.password.is_empty() {
+            self.message = Some("password is required".into());
+            return;
+        }
+        if self.password != self.confirm_password {
+            self.message = Some("passwords do not match".into());
+            return;
+        }
+
+        let input_path = PathBuf::from(self.input_path.trim());
+        let output_path = PathBuf::from(self.effective_output_path());
+        let password = self.password.clone();
+
+        self.message = Some("encrypting...".into());
+        self.job = Some(Job::spawn(move || {
+            container::encrypt_file_with_password(&input_path, &output_path, &password)
+                .map(|()| format!("encrypted -> {}", output_path.display()))
+                .map_err(|e| e.to_string())
+        }));
+    }
+
+    pub fn poll_job(&mut self) {
+        if let Some(job) = &self.job {
+            if let Some(result) = job.poll() {
+                self.message = Some(match result {
+                    Ok(msg) => msg,
+                    Err(err) => format!("error: {err}"),
+                });
+                self.job = None;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecryptField {
+    InputPath,
+    OutputPath,
+    Password,
+}
+
+pub struct DecryptForm {
+    pub input_path: String,
+    pub output_path: String,
+    pub password: String,
+    pub focus: DecryptField,
+    pub message: Option<String>,
+    pub job: Option<Job>,
+}
+
+impl Default for DecryptForm {
+    fn default() -> Self {
+        Self {
+            input_path: String::new(),
+            output_path: String::new(),
+            password: String::new(),
+            focus: DecryptField::InputPath,
+            message: None,
+            job: None,
+        }
+    }
+}
+
+impl DecryptForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            DecryptField::InputPath => &mut self.input_path,
+            DecryptField::OutputPath => &mut self.output_path,
+            DecryptField::Password => &mut self.password,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        self.focus = match self.focus {
+            DecryptField::InputPath => DecryptField::OutputPath,
+            DecryptField::OutputPath => DecryptField::Password,
+            DecryptField::Password => DecryptField::InputPath,
+        };
+    }
+
+    pub fn prev_field(&mut self) {
+        self.focus = match self.focus {
+            DecryptField::InputPath => DecryptField::Password,
+            DecryptField::OutputPath => DecryptField::InputPath,
+            DecryptField::Password => DecryptField::OutputPath,
+        };
+    }
+
+    pub fn effective_output_path(&self) -> String {
+        if !self.output_path.is_empty() {
+            return self.output_path.clone();
+        }
+        let trimmed = self.input_path.trim();
+        trimmed
+            .strip_suffix(".fcph")
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("{trimmed}.dec"))
+    }
+
+    pub fn submit(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        if self.input_path.trim().is_empty() {
+            self.message = Some("input path is required".into());
+            return;
+        }
+        if self.password.is_empty() {
+            self.message = Some("password is required".into());
+            return;
+        }
+
+        let input_path = PathBuf::from(self.input_path.trim());
+        let output_path = PathBuf::from(self.effective_output_path());
+        let password = self.password.clone();
+
+        self.message = Some("decrypting...".into());
+        self.job = Some(Job::spawn(move || {
+            container::decrypt_file_with_password(&input_path, &output_path, &password)
+                .map(|header| match header.original_filename {
+                    Some(name) => format!("decrypted -> {} (original name: {name})", output_path.display()),
+                    None => format!("decrypted -> {}", output_path.display()),
+                })
+                .map_err(|e| e.to_string())
+        }));
+    }
+
+    pub fn poll_job(&mut self) {
+        if let Some(job) = &self.job {
+            if let Some(result) = job.poll() {
+                self.message = Some(match result {
+                    Ok(msg) => msg,
+                    Err(err) => format!("error: {err}"),
+                });
+                self.job = None;
+            }
+        }
+    }
+}
