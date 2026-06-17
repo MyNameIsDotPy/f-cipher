@@ -8,6 +8,7 @@ mod folder;
 mod forms;
 mod identity;
 mod job;
+mod signing;
 mod ui;
 
 use std::time::Duration;

@@ -2,8 +2,9 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::config::Paths;
 use crate::error::AppError;
-use crate::forms::{DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm};
+use crate::forms::{CertificatesForm, DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm, SignVerifyForm};
 use crate::identity;
+use crate::signing;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -51,9 +52,12 @@ pub struct App {
     pub menu_index: usize,
     pub should_quit: bool,
     pub own_public_key_hex: String,
+    pub own_signing_public_key_hex: String,
     pub encrypt_form: EncryptSymmetricForm,
     pub encrypt_asymmetric_form: EncryptAsymmetricForm,
     pub decrypt_form: DecryptForm,
+    pub sign_verify_form: SignVerifyForm,
+    pub certificates_form: CertificatesForm,
 }
 
 impl App {
@@ -61,15 +65,21 @@ impl App {
         let own_identity = identity::load_or_create(&paths.keys_dir)?;
         let own_public_key_hex = crate::crypto::asymmetric::public_key_to_hex(&own_identity.public);
 
+        let own_signing_identity = signing::ed25519::load_or_create(&paths.keys_dir)?;
+        let own_signing_public_key_hex = own_signing_identity.public_key_hex();
+
         Ok(Self {
             paths,
             screen: Screen::Home,
             menu_index: 0,
             should_quit: false,
             own_public_key_hex,
+            own_signing_public_key_hex,
             encrypt_form: EncryptSymmetricForm::default(),
             encrypt_asymmetric_form: EncryptAsymmetricForm::default(),
             decrypt_form: DecryptForm::default(),
+            sign_verify_form: SignVerifyForm::default(),
+            certificates_form: CertificatesForm::default(),
         })
     }
 
@@ -77,6 +87,8 @@ impl App {
         self.encrypt_form.poll_job();
         self.encrypt_asymmetric_form.poll_job();
         self.decrypt_form.poll_job();
+        self.sign_verify_form.poll_job();
+        self.certificates_form.poll_job();
     }
 
     pub fn on_key(&mut self, key: KeyEvent) {
@@ -85,6 +97,8 @@ impl App {
             Screen::EncryptSymmetric => self.on_key_encrypt_symmetric(key),
             Screen::EncryptAsymmetric => self.on_key_encrypt_asymmetric(key),
             Screen::Decrypt => self.on_key_decrypt(key),
+            Screen::SignVerify => self.on_key_sign_verify(key),
+            Screen::Certificates => self.on_key_certificates(key),
             _ => self.on_key_placeholder(key),
         }
     }
@@ -128,6 +142,41 @@ impl App {
             KeyCode::Tab | KeyCode::Down => form.next_field(),
             KeyCode::BackTab | KeyCode::Up => form.prev_field(),
             KeyCode::Enter => form.submit(keys_dir),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_sign_verify(&mut self, key: KeyEvent) {
+        let keys_dir = self.paths.keys_dir.clone();
+        let form = &mut self.sign_verify_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::F(2) => form.mode = form.mode.cycle(),
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(keys_dir),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_certificates(&mut self, key: KeyEvent) {
+        let keys_dir = self.paths.keys_dir.clone();
+        let trust_dir = self.paths.trust_dir.clone();
+        let form = &mut self.certificates_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::F(2) => form.cycle_mode(),
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(keys_dir, trust_dir),
             KeyCode::Backspace => {
                 form.focused_field_mut().pop();
             }
