@@ -4,10 +4,12 @@ mod container;
 mod crypto;
 mod error;
 mod event;
+mod fido;
 mod folder;
 mod forms;
 mod identity;
 mod job;
+mod piv;
 mod signing;
 mod ui;
 

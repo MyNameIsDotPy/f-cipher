@@ -2,7 +2,9 @@ mod certificates;
 mod decrypt;
 mod encrypt_asymmetric;
 mod encrypt_symmetric;
+mod fido;
 mod home;
+mod piv;
 mod placeholder;
 mod sign_verify;
 mod widgets;
@@ -19,6 +21,8 @@ pub fn draw(frame: &mut Frame, app: &App) {
         Screen::Decrypt => decrypt::render(frame, app),
         Screen::SignVerify => sign_verify::render(frame, app),
         Screen::Certificates => certificates::render(frame, app),
+        Screen::Fido => fido::render(frame, app),
+        Screen::Piv => piv::render(frame, app),
         screen => placeholder::render(frame, screen),
     }
 }

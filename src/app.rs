@@ -2,7 +2,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::config::Paths;
 use crate::error::AppError;
-use crate::forms::{CertificatesForm, DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm, SignVerifyForm};
+use crate::forms::{CertificatesForm, DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm, FidoForm, PivForm, SignVerifyForm};
 use crate::identity;
 use crate::signing;
 
@@ -58,6 +58,8 @@ pub struct App {
     pub decrypt_form: DecryptForm,
     pub sign_verify_form: SignVerifyForm,
     pub certificates_form: CertificatesForm,
+    pub fido_form: FidoForm,
+    pub piv_form: PivForm,
 }
 
 impl App {
@@ -80,6 +82,8 @@ impl App {
             decrypt_form: DecryptForm::default(),
             sign_verify_form: SignVerifyForm::default(),
             certificates_form: CertificatesForm::default(),
+            fido_form: FidoForm::default(),
+            piv_form: PivForm::default(),
         })
     }
 
@@ -89,6 +93,8 @@ impl App {
         self.decrypt_form.poll_job();
         self.sign_verify_form.poll_job();
         self.certificates_form.poll_job();
+        self.fido_form.poll_job();
+        self.piv_form.poll_job();
     }
 
     pub fn on_key(&mut self, key: KeyEvent) {
@@ -99,6 +105,8 @@ impl App {
             Screen::Decrypt => self.on_key_decrypt(key),
             Screen::SignVerify => self.on_key_sign_verify(key),
             Screen::Certificates => self.on_key_certificates(key),
+            Screen::Fido => self.on_key_fido(key),
+            Screen::Piv => self.on_key_piv(key),
             _ => self.on_key_placeholder(key),
         }
     }
@@ -177,6 +185,40 @@ impl App {
             KeyCode::Tab | KeyCode::Down => form.next_field(),
             KeyCode::BackTab | KeyCode::Up => form.prev_field(),
             KeyCode::Enter => form.submit(keys_dir, trust_dir),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_fido(&mut self, key: KeyEvent) {
+        let keys_dir = self.paths.keys_dir.clone();
+        let form = &mut self.fido_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::F(2) => form.mode = form.mode.cycle(),
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(keys_dir),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_piv(&mut self, key: KeyEvent) {
+        let keys_dir = self.paths.keys_dir.clone();
+        let form = &mut self.piv_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::F(2) => form.cycle_mode(),
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(keys_dir),
             KeyCode::Backspace => {
                 form.focused_field_mut().pop();
             }

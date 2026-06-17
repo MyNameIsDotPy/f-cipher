@@ -1,7 +1,11 @@
 use std::path::PathBuf;
 
+use sha2::{Digest, Sha256};
+
 use crate::container;
+use crate::fido;
 use crate::job::Job;
+use crate::piv;
 use crate::signing;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -687,6 +691,315 @@ impl CertificatesForm {
                     } else {
                         Ok(format!("NOT TRUSTED -- {summary}"))
                     }
+                }));
+            }
+        }
+    }
+
+    pub fn poll_job(&mut self) {
+        if let Some(job) = &self.job {
+            if let Some(result) = job.poll() {
+                self.message = Some(match result {
+                    Ok(msg) => msg,
+                    Err(err) => format!("error: {err}"),
+                });
+                self.job = None;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FidoMode {
+    Enroll,
+    TestDerive,
+}
+
+impl FidoMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            FidoMode::Enroll => "enroll a FIDO2 credential (touch + PIN)",
+            FidoMode::TestDerive => "derive hmac-secret from a label (run twice to see it's deterministic)",
+        }
+    }
+
+    pub fn cycle(self) -> Self {
+        match self {
+            FidoMode::Enroll => FidoMode::TestDerive,
+            FidoMode::TestDerive => FidoMode::Enroll,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FidoField {
+    Pin,
+    SaltLabel,
+}
+
+pub struct FidoForm {
+    pub mode: FidoMode,
+    pub pin: String,
+    pub salt_label: String,
+    pub focus: FidoField,
+    pub message: Option<String>,
+    pub job: Option<Job>,
+}
+
+impl Default for FidoForm {
+    fn default() -> Self {
+        Self {
+            mode: FidoMode::Enroll,
+            pin: String::new(),
+            salt_label: String::new(),
+            focus: FidoField::Pin,
+            message: None,
+            job: None,
+        }
+    }
+}
+
+impl FidoForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            FidoField::Pin => &mut self.pin,
+            FidoField::SaltLabel => &mut self.salt_label,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        self.focus = match self.focus {
+            FidoField::Pin => FidoField::SaltLabel,
+            FidoField::SaltLabel => FidoField::Pin,
+        };
+    }
+
+    pub fn prev_field(&mut self) {
+        self.next_field();
+    }
+
+    pub fn submit(&mut self, keys_dir: PathBuf) {
+        if self.job.is_some() {
+            return;
+        }
+        if self.pin.trim().is_empty() {
+            self.message = Some("PIN is required".into());
+            return;
+        }
+
+        let pin = self.pin.trim().to_string();
+        let mode = self.mode;
+        let salt_label = self.salt_label.trim().to_string();
+
+        self.message = Some("waiting for touch...".into());
+        self.job = Some(Job::spawn(move || match mode {
+            FidoMode::Enroll => fido::ctap::load_or_enroll_credential(&keys_dir, &pin)
+                .map(|id| format!("FIDO2 credential ready (id: {}...)", hex::encode(&id[..id.len().min(8)])))
+                .map_err(|e| e.to_string()),
+            FidoMode::TestDerive => {
+                let credential_id = fido::ctap::load_or_enroll_credential(&keys_dir, &pin).map_err(|e| e.to_string())?;
+                let mut hasher = Sha256::new();
+                hasher.update(salt_label.as_bytes());
+                let salt: [u8; 32] = hasher.finalize().into();
+                fido::ctap::derive_secret(&credential_id, &salt, Some(&pin))
+                    .map(|secret| format!("derived secret for label '{salt_label}': {}", hex::encode(secret)))
+                    .map_err(|e| e.to_string())
+            }
+        }));
+    }
+
+    pub fn poll_job(&mut self) {
+        if let Some(job) = &self.job {
+            if let Some(result) = job.poll() {
+                self.message = Some(match result {
+                    Ok(msg) => msg,
+                    Err(err) => format!("error: {err}"),
+                });
+                self.job = None;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PivMode {
+    GenerateKey,
+    SignFile,
+    VerifyFile,
+}
+
+impl PivMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            PivMode::GenerateKey => "generate a PIV signing key (slot 9c)",
+            PivMode::SignFile => "sign a file with the PIV key",
+            PivMode::VerifyFile => "verify a PIV signature",
+        }
+    }
+
+    pub fn cycle(self) -> Self {
+        match self {
+            PivMode::GenerateKey => PivMode::SignFile,
+            PivMode::SignFile => PivMode::VerifyFile,
+            PivMode::VerifyFile => PivMode::GenerateKey,
+        }
+    }
+
+    pub fn active_fields(self) -> &'static [PivField] {
+        match self {
+            PivMode::GenerateKey => &[PivField::Pin],
+            PivMode::SignFile => &[PivField::FilePath, PivField::Pin],
+            PivMode::VerifyFile => &[PivField::FilePath, PivField::SigPath],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PivField {
+    FilePath,
+    SigPath,
+    Pin,
+}
+
+impl PivField {
+    pub fn label(self) -> &'static str {
+        match self {
+            PivField::FilePath => "File path",
+            PivField::SigPath => "Signature path (blank = default)",
+            PivField::Pin => "PIV PIN",
+        }
+    }
+}
+
+pub struct PivForm {
+    pub mode: PivMode,
+    pub file_path: String,
+    pub sig_path: String,
+    pub pin: String,
+    pub focus: PivField,
+    pub message: Option<String>,
+    pub job: Option<Job>,
+}
+
+impl Default for PivForm {
+    fn default() -> Self {
+        Self {
+            mode: PivMode::GenerateKey,
+            file_path: String::new(),
+            sig_path: String::new(),
+            pin: String::new(),
+            focus: PivField::Pin,
+            message: None,
+            job: None,
+        }
+    }
+}
+
+impl PivForm {
+    pub fn cycle_mode(&mut self) {
+        self.mode = self.mode.cycle();
+        self.focus = self.mode.active_fields()[0];
+        self.message = None;
+    }
+
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            PivField::FilePath => &mut self.file_path,
+            PivField::SigPath => &mut self.sig_path,
+            PivField::Pin => &mut self.pin,
+        }
+    }
+
+    pub fn field_value(&self, field: PivField) -> &str {
+        match field {
+            PivField::FilePath => &self.file_path,
+            PivField::SigPath => &self.sig_path,
+            PivField::Pin => &self.pin,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        let fields = self.mode.active_fields();
+        let idx = fields.iter().position(|f| *f == self.focus).unwrap_or(0);
+        self.focus = fields[(idx + 1) % fields.len()];
+    }
+
+    pub fn prev_field(&mut self) {
+        let fields = self.mode.active_fields();
+        let idx = fields.iter().position(|f| *f == self.focus).unwrap_or(0);
+        self.focus = fields[(idx + fields.len() - 1) % fields.len()];
+    }
+
+    pub fn effective_sig_path(&self) -> String {
+        if !self.sig_path.is_empty() {
+            return self.sig_path.clone();
+        }
+        format!("{}.piv.sig", self.file_path.trim())
+    }
+
+    pub fn submit(&mut self, keys_dir: PathBuf) {
+        if self.job.is_some() {
+            return;
+        }
+
+        match self.mode {
+            PivMode::GenerateKey => {
+                if self.pin.trim().is_empty() {
+                    self.message = Some("PIN is required".into());
+                    return;
+                }
+                let pin = self.pin.trim().to_string();
+
+                self.message = Some("waiting for touch...".into());
+                self.job = Some(Job::spawn(move || {
+                    piv::yubikey_piv::generate_signature_key(&keys_dir, &pin)
+                        .map(|identity| format!("PIV key generated, public key: {}", identity.public_key_hex))
+                        .map_err(|e| e.to_string())
+                }));
+            }
+            PivMode::SignFile => {
+                if self.file_path.trim().is_empty() {
+                    self.message = Some("file path is required".into());
+                    return;
+                }
+                if self.pin.trim().is_empty() {
+                    self.message = Some("PIN is required".into());
+                    return;
+                }
+                let file_path = PathBuf::from(self.file_path.trim());
+                let pin = self.pin.trim().to_string();
+
+                self.message = Some("waiting for touch...".into());
+                self.job = Some(Job::spawn(move || {
+                    let identity = piv::yubikey_piv::load_identity(&keys_dir)
+                        .map_err(|e| e.to_string())?
+                        .ok_or_else(|| "no PIV key yet -- generate one first".to_string())?;
+                    piv::yubikey_piv::sign_file(&file_path, &pin, &identity)
+                        .map(|p| format!("signed -> {}", p.display()))
+                        .map_err(|e| e.to_string())
+                }));
+            }
+            PivMode::VerifyFile => {
+                if self.file_path.trim().is_empty() {
+                    self.message = Some("file path is required".into());
+                    return;
+                }
+                let file_path = PathBuf::from(self.file_path.trim());
+                let sig_path = PathBuf::from(self.effective_sig_path());
+
+                self.message = Some("verifying...".into());
+                self.job = Some(Job::spawn(move || {
+                    piv::yubikey_piv::verify_file(&file_path, &sig_path)
+                        .map(|outcome| {
+                            if outcome.is_fully_valid() {
+                                format!("VALID signature by {}", outcome.signer_public_key_hex)
+                            } else if !outcome.hash_matches {
+                                "INVALID: file content does not match what was signed".to_string()
+                            } else {
+                                "INVALID: signature does not verify".to_string()
+                            }
+                        })
+                        .map_err(|e| e.to_string())
                 }));
             }
         }
