@@ -5,8 +5,8 @@ mod encrypt_symmetric;
 mod fido;
 mod home;
 mod piv;
-mod placeholder;
 mod sign_verify;
+mod tools;
 mod widgets;
 
 use ratatui::Frame;
@@ -23,6 +23,10 @@ pub fn draw(frame: &mut Frame, app: &App) {
         Screen::Certificates => certificates::render(frame, app),
         Screen::Fido => fido::render(frame, app),
         Screen::Piv => piv::render(frame, app),
-        screen => placeholder::render(frame, screen),
+        Screen::Tools => tools::menu::render(frame, app),
+        Screen::ToolsHash => tools::hash::render(frame, app),
+        Screen::ToolsShred => tools::shred::render(frame, app),
+        Screen::ToolsPassgen => tools::passgen::render(frame, app),
+        Screen::ToolsCiphers => tools::ciphers::render(frame, app),
     }
 }

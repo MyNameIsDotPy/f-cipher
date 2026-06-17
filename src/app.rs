@@ -2,7 +2,10 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::config::Paths;
 use crate::error::AppError;
-use crate::forms::{CertificatesForm, DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm, FidoForm, PivForm, SignVerifyForm};
+use crate::forms::{
+    CertificatesForm, CipherForm, DecryptForm, EncryptAsymmetricForm, EncryptSymmetricForm, FidoForm, HashForm, PassgenForm, PivForm,
+    ShredForm, SignVerifyForm,
+};
 use crate::identity;
 use crate::signing;
 
@@ -17,6 +20,10 @@ pub enum Screen {
     Fido,
     Piv,
     Tools,
+    ToolsHash,
+    ToolsShred,
+    ToolsPassgen,
+    ToolsCiphers,
 }
 
 impl Screen {
@@ -31,6 +38,10 @@ impl Screen {
             Screen::Fido => "FIDO2 unlock",
             Screen::Piv => "YubiKey PIV signing",
             Screen::Tools => "Tools",
+            Screen::ToolsHash => "Hash & Verify",
+            Screen::ToolsShred => "Secure Delete",
+            Screen::ToolsPassgen => "Password Generator",
+            Screen::ToolsCiphers => "Cipher Curiosities",
         }
     }
 }
@@ -46,10 +57,13 @@ pub const MENU_ITEMS: &[Screen] = &[
     Screen::Tools,
 ];
 
+pub const TOOLS_MENU_ITEMS: &[Screen] = &[Screen::ToolsHash, Screen::ToolsShred, Screen::ToolsPassgen, Screen::ToolsCiphers];
+
 pub struct App {
     pub paths: Paths,
     pub screen: Screen,
     pub menu_index: usize,
+    pub tools_menu_index: usize,
     pub should_quit: bool,
     pub own_public_key_hex: String,
     pub own_signing_public_key_hex: String,
@@ -60,6 +74,10 @@ pub struct App {
     pub certificates_form: CertificatesForm,
     pub fido_form: FidoForm,
     pub piv_form: PivForm,
+    pub hash_form: HashForm,
+    pub shred_form: ShredForm,
+    pub passgen_form: PassgenForm,
+    pub cipher_form: CipherForm,
 }
 
 impl App {
@@ -74,6 +92,7 @@ impl App {
             paths,
             screen: Screen::Home,
             menu_index: 0,
+            tools_menu_index: 0,
             should_quit: false,
             own_public_key_hex,
             own_signing_public_key_hex,
@@ -84,6 +103,10 @@ impl App {
             certificates_form: CertificatesForm::default(),
             fido_form: FidoForm::default(),
             piv_form: PivForm::default(),
+            hash_form: HashForm::default(),
+            shred_form: ShredForm::default(),
+            passgen_form: PassgenForm::default(),
+            cipher_form: CipherForm::default(),
         })
     }
 
@@ -95,6 +118,8 @@ impl App {
         self.certificates_form.poll_job();
         self.fido_form.poll_job();
         self.piv_form.poll_job();
+        self.hash_form.poll_job();
+        self.shred_form.poll_job();
     }
 
     pub fn on_key(&mut self, key: KeyEvent) {
@@ -107,7 +132,11 @@ impl App {
             Screen::Certificates => self.on_key_certificates(key),
             Screen::Fido => self.on_key_fido(key),
             Screen::Piv => self.on_key_piv(key),
-            _ => self.on_key_placeholder(key),
+            Screen::Tools => self.on_key_tools_menu(key),
+            Screen::ToolsHash => self.on_key_tools_hash(key),
+            Screen::ToolsShred => self.on_key_tools_shred(key),
+            Screen::ToolsPassgen => self.on_key_tools_passgen(key),
+            Screen::ToolsCiphers => self.on_key_tools_ciphers(key),
         }
     }
 
@@ -227,6 +256,88 @@ impl App {
         }
     }
 
+    fn on_key_tools_menu(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Home,
+            KeyCode::Up | KeyCode::Char('k') => {
+                if self.tools_menu_index == 0 {
+                    self.tools_menu_index = TOOLS_MENU_ITEMS.len() - 1;
+                } else {
+                    self.tools_menu_index -= 1;
+                }
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.tools_menu_index = (self.tools_menu_index + 1) % TOOLS_MENU_ITEMS.len();
+            }
+            KeyCode::Enter => {
+                self.screen = TOOLS_MENU_ITEMS[self.tools_menu_index];
+            }
+            _ => {}
+        }
+    }
+
+    fn on_key_tools_hash(&mut self, key: KeyEvent) {
+        let form = &mut self.hash_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Tools,
+            KeyCode::F(2) => form.mode = form.mode.cycle(),
+            KeyCode::F(3) => form.algo = form.algo.cycle(),
+            KeyCode::Enter => form.submit(),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_tools_shred(&mut self, key: KeyEvent) {
+        let form = &mut self.shred_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Tools,
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_tools_passgen(&mut self, key: KeyEvent) {
+        let form = &mut self.passgen_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Tools,
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
+    fn on_key_tools_ciphers(&mut self, key: KeyEvent) {
+        let form = &mut self.cipher_form;
+        match key.code {
+            KeyCode::Esc => self.screen = Screen::Tools,
+            KeyCode::F(2) => form.kind = form.kind.cycle(),
+            KeyCode::F(3) => form.decode = !form.decode,
+            KeyCode::Tab | KeyCode::Down => form.next_field(),
+            KeyCode::BackTab | KeyCode::Up => form.prev_field(),
+            KeyCode::Enter => form.submit(),
+            KeyCode::Backspace => {
+                form.focused_field_mut().pop();
+            }
+            KeyCode::Char(c) => form.focused_field_mut().push(c),
+            _ => {}
+        }
+    }
+
     fn on_key_home(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
@@ -247,9 +358,4 @@ impl App {
         }
     }
 
-    fn on_key_placeholder(&mut self, key: KeyEvent) {
-        if matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) {
-            self.screen = Screen::Home;
-        }
-    }
 }

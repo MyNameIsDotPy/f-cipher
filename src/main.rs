@@ -11,6 +11,7 @@ mod identity;
 mod job;
 mod piv;
 mod signing;
+mod tools;
 mod ui;
 
 use std::time::Duration;

@@ -7,6 +7,7 @@ use crate::fido;
 use crate::job::Job;
 use crate::piv;
 use crate::signing;
+use crate::tools;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EncryptField {
@@ -1015,5 +1016,357 @@ impl PivForm {
                 self.job = None;
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HashMode {
+    Compute,
+    Verify,
+}
+
+impl HashMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            HashMode::Compute => "compute hash / manifest",
+            HashMode::Verify => "verify a manifest",
+        }
+    }
+
+    pub fn cycle(self) -> Self {
+        match self {
+            HashMode::Compute => HashMode::Verify,
+            HashMode::Verify => HashMode::Compute,
+        }
+    }
+}
+
+pub struct HashForm {
+    pub mode: HashMode,
+    pub algo: tools::hash::HashAlgo,
+    pub path: String,
+    pub message: Option<String>,
+    pub job: Option<Job>,
+}
+
+impl Default for HashForm {
+    fn default() -> Self {
+        Self {
+            mode: HashMode::Compute,
+            algo: tools::hash::HashAlgo::Sha256,
+            path: String::new(),
+            message: None,
+            job: None,
+        }
+    }
+}
+
+impl HashForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        &mut self.path
+    }
+
+    pub fn submit(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        if self.path.trim().is_empty() {
+            self.message = Some("path is required".into());
+            return;
+        }
+
+        let path = PathBuf::from(self.path.trim());
+        let mode = self.mode;
+        let algo = self.algo;
+
+        self.message = Some("hashing...".into());
+        self.job = Some(Job::spawn(move || match mode {
+            HashMode::Compute => tools::hash::compute(&path, algo).map_err(|e| e.to_string()),
+            HashMode::Verify => tools::hash::verify(&path).map(|report| report.summary()).map_err(|e| e.to_string()),
+        }));
+    }
+
+    pub fn poll_job(&mut self) {
+        if let Some(job) = &self.job {
+            if let Some(result) = job.poll() {
+                self.message = Some(match result {
+                    Ok(msg) => msg,
+                    Err(err) => format!("error: {err}"),
+                });
+                self.job = None;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShredField {
+    Path,
+    Confirm,
+}
+
+pub struct ShredForm {
+    pub path: String,
+    pub confirm: String,
+    pub focus: ShredField,
+    pub message: Option<String>,
+    pub job: Option<Job>,
+}
+
+impl Default for ShredForm {
+    fn default() -> Self {
+        Self {
+            path: String::new(),
+            confirm: String::new(),
+            focus: ShredField::Path,
+            message: None,
+            job: None,
+        }
+    }
+}
+
+impl ShredForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            ShredField::Path => &mut self.path,
+            ShredField::Confirm => &mut self.confirm,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        self.focus = match self.focus {
+            ShredField::Path => ShredField::Confirm,
+            ShredField::Confirm => ShredField::Path,
+        };
+    }
+
+    pub fn prev_field(&mut self) {
+        self.next_field();
+    }
+
+    pub fn submit(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        if self.path.trim().is_empty() {
+            self.message = Some("path is required".into());
+            return;
+        }
+        if self.confirm.trim().to_uppercase() != "YES" {
+            self.message = Some("type YES in the confirm field to permanently delete this file".into());
+            return;
+        }
+
+        let path = PathBuf::from(self.path.trim());
+
+        self.message = Some("shredding...".into());
+        self.job = Some(Job::spawn(move || tools::shred::shred_file(&path).map_err(|e| e.to_string())));
+    }
+
+    pub fn poll_job(&mut self) {
+        if let Some(job) = &self.job {
+            if let Some(result) = job.poll() {
+                self.message = Some(match result {
+                    Ok(msg) => msg,
+                    Err(err) => format!("error: {err}"),
+                });
+                self.job = None;
+                self.confirm.clear();
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PassgenField {
+    Length,
+    Classes,
+}
+
+pub struct PassgenForm {
+    pub length: String,
+    pub classes: String,
+    pub focus: PassgenField,
+    pub message: Option<String>,
+}
+
+impl Default for PassgenForm {
+    fn default() -> Self {
+        Self {
+            length: String::new(),
+            classes: String::new(),
+            focus: PassgenField::Length,
+            message: None,
+        }
+    }
+}
+
+impl PassgenForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            PassgenField::Length => &mut self.length,
+            PassgenField::Classes => &mut self.classes,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        self.focus = match self.focus {
+            PassgenField::Length => PassgenField::Classes,
+            PassgenField::Classes => PassgenField::Length,
+        };
+    }
+
+    pub fn prev_field(&mut self) {
+        self.next_field();
+    }
+
+    pub fn submit(&mut self) {
+        let length: usize = if self.length.trim().is_empty() {
+            20
+        } else {
+            match self.length.trim().parse() {
+                Ok(n) => n,
+                Err(_) => {
+                    self.message = Some("length must be a positive number".into());
+                    return;
+                }
+            }
+        };
+
+        let options = tools::passgen::CharsetOptions::from_classes(&self.classes);
+        self.message = Some(match tools::passgen::generate(length, &options) {
+            Ok(password) => password,
+            Err(e) => format!("error: {e}"),
+        });
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CipherKind {
+    Caesar,
+    Vigenere,
+    Rot13,
+    Atbash,
+    XorHex,
+    RailFence,
+}
+
+impl CipherKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            CipherKind::Caesar => "Caesar shift",
+            CipherKind::Vigenere => "Vigenere",
+            CipherKind::Rot13 => "ROT13",
+            CipherKind::Atbash => "Atbash",
+            CipherKind::XorHex => "XOR (hex output)",
+            CipherKind::RailFence => "Rail fence",
+        }
+    }
+
+    pub fn cycle(self) -> Self {
+        match self {
+            CipherKind::Caesar => CipherKind::Vigenere,
+            CipherKind::Vigenere => CipherKind::Rot13,
+            CipherKind::Rot13 => CipherKind::Atbash,
+            CipherKind::Atbash => CipherKind::XorHex,
+            CipherKind::XorHex => CipherKind::RailFence,
+            CipherKind::RailFence => CipherKind::Caesar,
+        }
+    }
+
+    pub fn needs_param(self) -> bool {
+        !matches!(self, CipherKind::Rot13 | CipherKind::Atbash)
+    }
+
+    pub fn param_label(self) -> &'static str {
+        match self {
+            CipherKind::Caesar => "Shift (number)",
+            CipherKind::Vigenere => "Key (letters)",
+            CipherKind::XorHex => "Key (text)",
+            CipherKind::RailFence => "Rails (number, >=2)",
+            CipherKind::Rot13 | CipherKind::Atbash => "",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CipherField {
+    Text,
+    Param,
+}
+
+pub struct CipherForm {
+    pub kind: CipherKind,
+    pub decode: bool,
+    pub text: String,
+    pub param: String,
+    pub focus: CipherField,
+    pub message: Option<String>,
+}
+
+impl Default for CipherForm {
+    fn default() -> Self {
+        Self {
+            kind: CipherKind::Caesar,
+            decode: false,
+            text: String::new(),
+            param: String::new(),
+            focus: CipherField::Text,
+            message: None,
+        }
+    }
+}
+
+impl CipherForm {
+    pub fn focused_field_mut(&mut self) -> &mut String {
+        match self.focus {
+            CipherField::Text => &mut self.text,
+            CipherField::Param => &mut self.param,
+        }
+    }
+
+    pub fn next_field(&mut self) {
+        self.focus = match self.focus {
+            CipherField::Text => CipherField::Param,
+            CipherField::Param => CipherField::Text,
+        };
+    }
+
+    pub fn prev_field(&mut self) {
+        self.next_field();
+    }
+
+    pub fn submit(&mut self) {
+        use crate::tools::classic_ciphers as cc;
+
+        let result: Result<String, String> = match self.kind {
+            CipherKind::Caesar => match self.param.trim().parse::<i32>() {
+                Ok(shift) => Ok(cc::caesar(&self.text, shift, self.decode)),
+                Err(_) => Err("shift must be a number".into()),
+            },
+            CipherKind::Vigenere => Ok(cc::vigenere(&self.text, &self.param, self.decode)),
+            CipherKind::Rot13 => Ok(cc::rot13(&self.text)),
+            CipherKind::Atbash => Ok(cc::atbash(&self.text)),
+            CipherKind::XorHex => {
+                if self.decode {
+                    cc::xor_decode_from_hex(&self.text, &self.param)
+                } else {
+                    cc::xor_encode_to_hex(&self.text, &self.param)
+                }
+            }
+            CipherKind::RailFence => match self.param.trim().parse::<usize>() {
+                Ok(rails) if rails >= 2 => Ok(if self.decode {
+                    cc::rail_fence_decode(&self.text, rails)
+                } else {
+                    cc::rail_fence_encode(&self.text, rails)
+                }),
+                _ => Err("rails must be a number >= 2".into()),
+            },
+        };
+
+        self.message = Some(match result {
+            Ok(output) => output,
+            Err(e) => format!("error: {e}"),
+        });
     }
 }
